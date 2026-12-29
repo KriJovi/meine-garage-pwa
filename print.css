@@ -1,0 +1,197 @@
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 16mm 14mm;
+  }
+
+  html,
+  body {
+    background: #FFFFFF !important;
+    color: #111111 !important;
+    min-height: auto !important;
+    overflow: visible !important;
+  }
+
+  #app-shell,
+  #modal-root,
+  #toast-root,
+  .app-header,
+  .bottom-nav,
+  .sticky-footer,
+  button,
+  input,
+  textarea,
+  select {
+    display: none !important;
+  }
+
+  #print-sheet {
+    display: block !important;
+    width: 100%;
+    background: #FFFFFF !important;
+    color: #111111 !important;
+    font-family: "Commissioner", Arial, Helvetica, sans-serif;
+    font-size: 10pt;
+    line-height: 1.4;
+  }
+
+  .print-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+    padding-bottom: 12px;
+    margin-bottom: 16px;
+    border-bottom: 2px solid #11131A;
+  }
+
+  .print-title {
+    font-family: "Hubot Sans", Arial, Helvetica, sans-serif;
+    font-size: 18pt;
+    font-weight: 700;
+    color: #11131A;
+    margin: 0 0 2px;
+  }
+
+  .print-subtitle {
+    font-size: 10pt;
+    color: #3D434F;
+    margin: 0;
+  }
+
+  .print-meta-date {
+    font-family: "Red Hat Mono", monospace;
+    font-size: 9pt;
+    color: #3D434F;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .print-vehicle-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px 16px;
+    padding: 10px 12px;
+    margin-bottom: 18px;
+    border: 1px solid #C6CBD4;
+    border-radius: 6px;
+    background: #F6F7F9 !important;
+  }
+
+  .print-vehicle-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .print-label {
+    font-size: 7.5pt;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: #4F5666;
+    font-weight: 600;
+  }
+
+  .print-value {
+    font-family: "Red Hat Mono", monospace;
+    font-size: 9.5pt;
+    font-weight: 600;
+    color: #11131A;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .print-section-title {
+    font-family: "Hubot Sans", Arial, Helvetica, sans-serif;
+    font-size: 12pt;
+    font-weight: 700;
+    margin: 0 0 8px;
+    color: #11131A;
+  }
+
+  .print-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 16px;
+  }
+
+  .print-table thead {
+    display: table-header-group;
+  }
+
+  .print-table th {
+    text-align: left;
+    font-size: 8.5pt;
+    font-weight: 700;
+    color: #11131A;
+    padding: 7px 8px;
+    border-top: 1px solid #11131A;
+    border-bottom: 1px solid #11131A;
+    background: #EEF0F4 !important;
+  }
+
+  .print-table td {
+    padding: 7px 8px;
+    border-bottom: 1px solid #D5DAE2;
+    vertical-align: top;
+    font-size: 9pt;
+    color: #1A1D24;
+  }
+
+  .print-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-col-num {
+    font-family: "Red Hat Mono", monospace;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .print-col-right {
+    text-align: right;
+  }
+
+  .print-entry-note {
+    font-size: 8pt;
+    color: #4A5160;
+    margin-top: 2px;
+  }
+
+  .print-totals {
+    margin-left: auto;
+    width: 280px;
+    border: 1px solid #11131A;
+    border-radius: 6px;
+    padding: 10px 12px;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-total-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 9pt;
+    padding: 3px 0;
+    color: #2A2E38;
+  }
+
+  .print-total-row.is-grand {
+    margin-top: 4px;
+    padding-top: 6px;
+    border-top: 1px solid #11131A;
+    font-weight: 700;
+    font-size: 10.5pt;
+    color: #11131A;
+  }
+
+  .print-footer {
+    margin-top: 18px;
+    font-size: 8pt;
+    color: #5A6272;
+    border-top: 1px solid #D5DAE2;
+    padding-top: 6px;
+    display: flex;
+    justify-content: space-between;
+  }
+}

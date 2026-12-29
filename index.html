@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="de" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Meine Garage</title>
+  <meta name="description" content="Persönliche Fahrzeugwartung, Drehmomente, Teilelisten, KI-Umbau-Studio und Scheckheft – komplett lokal im Browser.">
+  <meta name="theme-color" content="#11131A">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Meine Garage">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;600&family=Hubot+Sans:wght@600;700&family=Red+Hat+Mono:wght@500;600&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="./tokens.css">
+  <link rel="stylesheet" href="./base.css">
+  <link rel="stylesheet" href="./components.css">
+  <link rel="stylesheet" href="./print.css">
+</head>
+<body>
+  <div id="app-shell" class="app-shell">
+    <header id="app-header" class="app-header"></header>
+    <main id="app-main" class="app-main" tabindex="-1"></main>
+    <div id="app-sticky-footer" class="sticky-footer" hidden></div>
+    <nav id="app-bottom-nav" class="bottom-nav" aria-label="Hauptnavigation"></nav>
+  </div>
+
+  <div id="modal-root" class="modal-root" hidden></div>
+  <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
+  <section id="print-sheet" class="print-sheet" aria-hidden="true"></section>
+
+  <noscript>
+    <div class="noscript-banner">
+      Bitte aktiviere JavaScript, um „Meine Garage“ zu nutzen.
+    </div>
+  </noscript>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

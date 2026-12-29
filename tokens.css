@@ -1,0 +1,100 @@
+:root {
+  color-scheme: dark;
+
+  /* Core Brand & Accents */
+  --primary: #ACC7FF;
+  --on-primary: #002E68;
+  --primary-container: #4F8FF9;
+  --on-primary-container: #002454;
+
+  --secondary: #B9C8DE;
+  --on-secondary: #233143;
+  --secondary-container: #39485A;
+  --on-secondary-container: #D4E4FA;
+
+  --tertiary: #FFB778;
+  --on-tertiary: #4C2700;
+  --tertiary-container: #D67A07;
+  --on-tertiary-container: #2D2A28;
+
+  --error: #FFB4AB;
+  --on-error: #690005;
+  --error-container: #93000A;
+  --on-error-container: #FFDAD6;
+
+  /* Dark Mode Surfaces */
+  --background: #11131A;
+  --on-background: #E1E2EB;
+  --surface: #11131A;
+  --surface-dim: #11131A;
+  --surface-bright: #373940;
+  --surface-container-lowest: #0B0E14;
+  --surface-container-low: #191C22;
+  --surface-container: #1D2026;
+  --surface-container-high: #272A31;
+  --surface-container-highest: #32353C;
+
+  /* Text & Borders */
+  --on-surface: #E1E2EB;
+  --surface-variant: #424753;
+  --on-surface-variant: #C2C6D5;
+  --outline: #8C909E;
+  --outline-variant: #424753;
+
+  --inverse-surface: #E1E2EB;
+  --inverse-on-surface: #2E3037;
+  --inverse-primary: #005BBF;
+  --scrim: rgba(11, 14, 20, 0.78);
+
+  /* Wartungs-Ampel (strikt nur für Status, nie dekorativ) */
+  --status-ok: #4ADE80;
+  --on-status-ok: #052E16;
+  --status-ok-container: #143322;
+  --on-status-ok-container: #86EFAC;
+
+  --status-warn: #FBBF24;
+  --on-status-warn: #451A03;
+  --status-warn-container: #38260E;
+  --on-status-warn-container: #FDE68A;
+
+  --status-due: #F87171;
+  --on-status-due: #450A0A;
+  --status-due-container: #3B1518;
+  --on-status-due-container: #FCA5A5;
+
+  /* Fonts */
+  --font-display: "Hubot Sans", system-ui, -apple-system, sans-serif;
+  --font-body: "Commissioner", system-ui, -apple-system, sans-serif;
+  --font-mono: "Red Hat Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Spacing (4/8px grid) */
+  --gutter-xs: 4px;
+  --gutter-sm: 8px;
+  --gutter-md: 12px;
+  --gutter-lg: 16px;
+  --gutter-xl: 24px;
+  --section: 32px;
+  --page-margin: 16px;
+
+  /* Shapes / Radii */
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-full: 9999px;
+
+  /* Motion */
+  --ease-state: cubic-bezier(0.2, 0, 0, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --duration-state: 120ms;
+  --duration-enter: 220ms;
+  --duration-exit: 150ms;
+
+  /* Layout */
+  --shell-max-width: 480px;
+  --header-height: 64px;
+  --bottom-nav-height: 64px;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-top: env(safe-area-inset-top, 0px);
+}

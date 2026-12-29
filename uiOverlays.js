@@ -1,0 +1,384 @@
+import { icon } from './icons.js';
+import { escapeHtml, formatBytes, formatKm, formatEuro, parseGermanNumber, parseKmInput, todayISO } from './format.js';
+import { exportBackupJson, importBackupJson, resetToDefaults, getState, getReferencedImageIds } from './store.js';
+import { cleanupOrphanedImages, getStorageUsage } from './imageDb.js';
+
+let activeModalClose = null;
+
+export function showToast(message, variant = 'ok', durationMs = 2800) {
+  const root = document.getElementById('toast-root');
+  if (!root) return;
+  const el = document.createElement('div');
+  el.className = `toast ${variant === 'error' ? 'toast-error' : 'toast-ok'}`;
+  el.setAttribute('role', variant === 'error' ? 'alert' : 'status');
+  el.innerHTML = `${icon(variant === 'error' ? 'alert' : 'checkCircle', 'icon-sm')}<span>${escapeHtml(message)}</span>`;
+  root.appendChild(el);
+  while (root.children.length > 3) {
+    root.removeChild(root.firstElementChild);
+  }
+  window.setTimeout(() => {
+    el.style.opacity = '0';
+    el.style.transform = 'translateY(4px)';
+    el.style.transition = 'opacity 150ms ease, transform 150ms ease';
+    window.setTimeout(() => el.remove(), 160);
+  }, durationMs);
+}
+
+export function closeModal() {
+  const root = document.getElementById('modal-root');
+  if (!root) return;
+  root.hidden = true;
+  root.innerHTML = '';
+  document.removeEventListener('keydown', onModalKeyDown);
+  if (typeof activeModalClose === 'function') {
+    const cb = activeModalClose;
+    activeModalClose = null;
+    cb();
+  }
+}
+
+function onModalKeyDown(e) {
+  if (e.key === 'Escape') {
+    closeModal();
+  }
+}
+
+export function openModal({ title, subtitle = '', bodyHtml, footerHtml = '', onMount, onClose }) {
+  const root = document.getElementById('modal-root');
+  if (!root) return;
+  activeModalClose = onClose || null;
+  root.hidden = false;
+  root.innerHTML = `
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-header">
+        <div class="stack-sm" style="gap:2px">
+          <h2 id="modal-title" class="headline-md">${escapeHtml(title)}</h2>
+          ${subtitle ? `<p class="body-sm text-muted">${escapeHtml(subtitle)}</p>` : ''}
+        </div>
+        <button type="button" class="btn-icon btn-icon-sm" data-modal-close aria-label="Dialog schließen">
+          ${icon('close', 'icon-sm')}
+        </button>
+      </div>
+      <div class="modal-body stack-md">${bodyHtml}</div>
+      ${footerHtml ? `<div class="modal-footer">${footerHtml}</div>` : ''}
+    </div>
+  `;
+
+  root.onclick = (e) => {
+    if (e.target === root) closeModal();
+  };
+  root.querySelectorAll('[data-modal-close]').forEach((btn) => {
+    btn.addEventListener('click', closeModal);
+  });
+  document.addEventListener('keydown', onModalKeyDown);
+
+  if (typeof onMount === 'function') {
+    onMount(root.querySelector('.modal-dialog'));
+  }
+
+  const firstInput = root.querySelector('input, textarea, select, button.btn-primary');
+  if (firstInput && typeof firstInput.focus === 'function') {
+    window.requestAnimationFrame(() => firstInput.focus());
+  }
+}
+
+export function openConfirmModal({ title, message, confirmLabel = 'Löschen', danger = true, onConfirm }) {
+  openModal({
+    title,
+    bodyHtml: `<p class="body-md text-muted">${escapeHtml(message)}</p>`,
+    footerHtml: `
+      <button type="button" class="btn btn-secondary btn-sm" data-modal-close>Abbrechen</button>
+      <button type="button" class="btn ${danger ? 'btn-danger' : 'btn-primary'} btn-sm" id="confirm-ok-btn">${escapeHtml(confirmLabel)}</button>
+    `,
+    onMount(dialog) {
+      dialog.querySelector('#confirm-ok-btn').addEventListener('click', () => {
+        closeModal();
+        if (typeof onConfirm === 'function') onConfirm();
+      });
+    },
+  });
+}
+
+export function openCompleteMaintenanceModal(item, currentKm, onSubmit) {
+  const defaultCost = item.parts.reduce((sum, p) => sum + (Number(p.price) || 0), 0);
+  openModal({
+    title: 'Als erledigt protokollieren',
+    subtitle: item.title,
+    bodyHtml: `
+      <form id="complete-maint-form" class="stack-md" novalidate>
+        <div class="field-grid-2">
+          <div class="field">
+            <label for="cm-date" class="label-md text-muted">Datum</label>
+            <input id="cm-date" name="date" type="date" class="input input-mono" value="${todayISO()}" required>
+          </div>
+          <div class="field">
+            <label for="cm-km" class="label-md text-muted">Kilometerstand</label>
+            <input id="cm-km" name="km" type="text" inputmode="numeric" class="input input-mono" value="${currentKm}" required>
+          </div>
+        </div>
+        <div class="field">
+          <label for="cm-cost" class="label-md text-muted">Kosten (€)</label>
+          <input id="cm-cost" name="cost" type="text" inputmode="decimal" class="input input-mono" value="${defaultCost.toFixed(2).replace('.', ',')}" placeholder="0,00" required>
+        </div>
+        <div class="field">
+          <label for="cm-note" class="label-md text-muted">Notiz (Teile, Befund, Drehmomente)</label>
+          <textarea id="cm-note" name="note" rows="3" class="textarea" placeholder="z. B. ${escapeHtml(item.summary)}"></textarea>
+        </div>
+        <p id="cm-error" class="form-error" hidden></p>
+      </form>
+    `,
+    footerHtml: `
+      <button type="button" class="btn btn-secondary btn-sm" data-modal-close>Abbrechen</button>
+      <button type="button" class="btn btn-primary btn-sm" id="cm-save-btn">${icon('checkCircle', 'icon-sm')}<span>Speichern &amp; Reset</span></button>
+    `,
+    onMount(dialog) {
+      const form = dialog.querySelector('#complete-maint-form');
+      const errEl = dialog.querySelector('#cm-error');
+      const saveBtn = dialog.querySelector('#cm-save-btn');
+
+      const submit = () => {
+        const dateVal = form.date.value.trim();
+        const kmVal = parseKmInput(form.km.value);
+        const costVal = parseGermanNumber(form.cost.value);
+        const noteVal = form.note.value.trim();
+
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dateVal)) {
+          errEl.textContent = 'Bitte ein gültiges Datum wählen.';
+          errEl.hidden = false;
+          return;
+        }
+        if (!Number.isFinite(kmVal) || kmVal < 0 || kmVal > 9999999) {
+          errEl.textContent = 'Bitte einen gültigen Kilometerstand eingeben.';
+          errEl.hidden = false;
+          return;
+        }
+        if (!Number.isFinite(costVal) || costVal < 0) {
+          errEl.textContent = 'Bitte gültige Kosten eingeben (z. B. 77,60).';
+          errEl.hidden = false;
+          return;
+        }
+        errEl.hidden = true;
+        closeModal();
+        onSubmit({ date: dateVal, km: kmVal, cost: Math.round(costVal * 100) / 100, note: noteVal });
+      };
+
+      saveBtn.addEventListener('click', submit);
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        submit();
+      });
+    },
+  });
+}
+
+export function openLogEntryModal({ entry = null, currentKm = 180000, onSubmit }) {
+  const isEdit = Boolean(entry);
+  openModal({
+    title: isEdit ? 'Eintrag bearbeiten' : 'Neuer Scheckheft-Eintrag',
+    bodyHtml: `
+      <form id="log-entry-form" class="stack-md" novalidate>
+        <div class="field-grid-2">
+          <div class="field">
+            <label for="le-date" class="label-md text-muted">Datum</label>
+            <input id="le-date" name="date" type="date" class="input input-mono" value="${escapeHtml(isEdit ? entry.date : todayISO())}" required>
+          </div>
+          <div class="field">
+            <label for="le-km" class="label-md text-muted">Kilometerstand</label>
+            <input id="le-km" name="km" type="text" inputmode="numeric" class="input input-mono" value="${escapeHtml(isEdit ? entry.km : currentKm)}" required>
+          </div>
+        </div>
+        <div class="field-grid-2">
+          <div class="field">
+            <label for="le-category" class="label-md text-muted">Kategorie</label>
+            <select id="le-category" name="category" class="select">
+              <option value="wartung" ${entry?.category === 'wartung' || !isEdit ? 'selected' : ''}>Wartung</option>
+              <option value="reparatur" ${entry?.category === 'reparatur' ? 'selected' : ''}>Reparatur</option>
+              <option value="umbau" ${entry?.category === 'umbau' ? 'selected' : ''}>Umbau</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="le-cost" class="label-md text-muted">Kosten (€)</label>
+            <input id="le-cost" name="cost" type="text" inputmode="decimal" class="input input-mono" value="${escapeHtml(isEdit ? entry.cost.toFixed(2).replace('.', ',') : '')}" placeholder="0,00" required>
+          </div>
+        </div>
+        <div class="field">
+          <label for="le-title" class="label-md text-muted">Titel / Arbeit</label>
+          <input id="le-title" name="title" type="text" class="input" value="${escapeHtml(isEdit ? entry.title : '')}" placeholder="z. B. Bremsbeläge VA gewechselt" required>
+        </div>
+        <div class="field">
+          <label for="le-note" class="label-md text-muted">Details / Notiz</label>
+          <textarea id="le-note" name="note" rows="3" class="textarea" placeholder="Teilenummern, Werkstätten, Besonderheiten…">${escapeHtml(isEdit ? entry.note : '')}</textarea>
+        </div>
+        <p id="le-error" class="form-error" hidden></p>
+      </form>
+    `,
+    footerHtml: `
+      <button type="button" class="btn btn-secondary btn-sm" data-modal-close>Abbrechen</button>
+      <button type="button" class="btn btn-primary btn-sm" id="le-save-btn">${icon('save', 'icon-sm')}<span>${isEdit ? 'Aktualisieren' : 'Eintrag speichern'}</span></button>
+    `,
+    onMount(dialog) {
+      const form = dialog.querySelector('#log-entry-form');
+      const errEl = dialog.querySelector('#le-error');
+      const saveBtn = dialog.querySelector('#le-save-btn');
+
+      const submit = () => {
+        const dateVal = form.date.value.trim();
+        const kmVal = parseKmInput(form.km.value);
+        const categoryVal = form.category.value;
+        const costVal = parseGermanNumber(form.cost.value || '0');
+        const titleVal = form.title.value.trim();
+        const noteVal = form.note.value.trim();
+
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dateVal)) {
+          errEl.textContent = 'Bitte ein gültiges Datum wählen.';
+          errEl.hidden = false;
+          return;
+        }
+        if (!Number.isFinite(kmVal) || kmVal < 0 || kmVal > 9999999) {
+          errEl.textContent = 'Bitte einen gültigen Kilometerstand eingeben.';
+          errEl.hidden = false;
+          return;
+        }
+        if (!titleVal) {
+          errEl.textContent = 'Bitte einen Titel angeben.';
+          errEl.hidden = false;
+          return;
+        }
+        if (!Number.isFinite(costVal) || costVal < 0) {
+          errEl.textContent = 'Bitte gültige Kosten eingeben (z. B. 125,50).';
+          errEl.hidden = false;
+          return;
+        }
+        errEl.hidden = true;
+        closeModal();
+        onSubmit({
+          date: dateVal,
+          km: kmVal,
+          category: categoryVal,
+          cost: Math.round(costVal * 100) / 100,
+          title: titleVal,
+          note: noteVal,
+        });
+      };
+
+      saveBtn.addEventListener('click', submit);
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        submit();
+      });
+    },
+  });
+}
+
+export async function openBackupModal(onDataChanged) {
+  const usage = await getStorageUsage();
+  const state = getState();
+  const totalCost = state.logbookEntries.reduce((sum, e) => sum + (Number(e.cost) || 0), 0);
+
+  openModal({
+    title: 'Backup & Speicher',
+    subtitle: `Schema v${state.schemaVersion} · lokal im Browser gespeichert`,
+    bodyHtml: `
+      <div class="card-sub stack-sm">
+        <div class="row-between">
+          <span class="body-sm text-muted">Fahrzeug</span>
+          <span class="mono-sm">${escapeHtml(state.vehicle.engineCode)} · ${formatKm(state.vehicle.mileageKm)}</span>
+        </div>
+        <div class="row-between">
+          <span class="body-sm text-muted">Scheckheft-Einträge</span>
+          <span class="mono-sm">${state.logbookEntries.length} (${formatEuro(totalCost)})</span>
+        </div>
+        <div class="row-between">
+          <span class="body-sm text-muted">Presets (KI-Studio)</span>
+          <span class="mono-sm">${state.modPresets.length}</span>
+        </div>
+        <div class="row-between">
+          <span class="body-sm text-muted">Bildspeicher (IndexedDB)</span>
+          <span class="mono-sm">${usage.count} Bilder · ${formatBytes(usage.totalBytes)}</span>
+        </div>
+      </div>
+
+      <p class="body-sm text-muted">
+        Das JSON-Backup sichert Fahrzeugdaten, Wartungsintervalle, Scheckheft und Presets. Komprimierte Bilder liegen separat in IndexedDB.
+      </p>
+
+      <div class="stack-sm">
+        <button type="button" class="btn btn-primary btn-full" id="backup-export-btn">
+          ${icon('backup', 'icon-sm')}<span>JSON-Backup exportieren</span>
+        </button>
+
+        <label class="btn btn-secondary btn-full" for="backup-import-input">
+          ${icon('upload', 'icon-sm')}<span>JSON-Backup importieren</span>
+        </label>
+        <input id="backup-import-input" type="file" accept="application/json,.json" hidden>
+
+        <button type="button" class="btn btn-danger btn-full btn-sm" id="backup-reset-btn">
+          ${icon('reset', 'icon-sm')}<span>Auf Standarddaten zurücksetzen</span>
+        </button>
+      </div>
+      <p id="backup-error" class="form-error" hidden></p>
+    `,
+    footerHtml: `<button type="button" class="btn btn-secondary btn-sm" data-modal-close>Schließen</button>`,
+    onMount(dialog) {
+      const errEl = dialog.querySelector('#backup-error');
+
+      dialog.querySelector('#backup-export-btn').addEventListener('click', () => {
+        try {
+          const json = exportBackupJson();
+          const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `meine-garage-backup-${todayISO()}.json`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+          showToast('JSON-Backup wurde heruntergeladen.');
+        } catch {
+          errEl.textContent = 'Backup-Datei konnte nicht erstellt werden.';
+          errEl.hidden = false;
+        }
+      });
+
+      dialog.querySelector('#backup-import-input').addEventListener('change', async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+          const text = await file.text();
+          const result = importBackupJson(text);
+          if (!result.ok) {
+            errEl.textContent = result.error;
+            errEl.hidden = false;
+            showToast(result.error, 'error', 4200);
+            return;
+          }
+          await cleanupOrphanedImages(getReferencedImageIds(result.state));
+          closeModal();
+          showToast('Backup erfolgreich importiert.');
+          if (typeof onDataChanged === 'function') onDataChanged();
+        } catch {
+          errEl.textContent = 'Die ausgewählte Datei konnte nicht gelesen werden.';
+          errEl.hidden = false;
+        } finally {
+          e.target.value = '';
+        }
+      });
+
+      dialog.querySelector('#backup-reset-btn').addEventListener('click', () => {
+        openConfirmModal({
+          title: 'Standarddaten laden?',
+          message: 'Alle lokalen Änderungen an Kilometerstand, Wartungen, Scheckheft und Presets werden auf den Ausgangszustand (BMW E46 320Ci) zurückgesetzt.',
+          confirmLabel: 'Zurücksetzen',
+          danger: true,
+          onConfirm: async () => {
+            resetToDefaults();
+            await cleanupOrphanedImages(getReferencedImageIds());
+            showToast('Standarddaten wiederhergestellt.');
+            if (typeof onDataChanged === 'function') onDataChanged();
+          },
+        });
+      });
+    },
+  });
+}
