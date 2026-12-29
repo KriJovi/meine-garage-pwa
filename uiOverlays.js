@@ -2,6 +2,7 @@ import { icon } from './icons.js';
 import { escapeHtml, formatBytes, formatDateDE, formatKm, formatEuro, parseGermanNumber, parseKmInput, todayISO } from './format.js';
 import { exportBackupJson, importBackupJson, markBackupExported, resetToDefaults, getState, getReferencedImageIds } from './store.js';
 import { cleanupOrphanedImages, getStorageUsage } from './imageDb.js';
+import { stopActiveVoiceDictation, voiceButtonHtml, voiceStatusHtml, wireVoiceButtons } from './voiceInput.js';
 
 let activeModalClose = null;
 
@@ -25,6 +26,7 @@ export function showToast(message, variant = 'ok', durationMs = 2800) {
 }
 
 export function closeModal() {
+  stopActiveVoiceDictation();
   const root = document.getElementById('modal-root');
   if (!root) return;
   root.hidden = true;
@@ -121,8 +123,12 @@ export function openCompleteMaintenanceModal(item, currentKm, onSubmit) {
           <input id="cm-cost" name="cost" type="text" inputmode="decimal" class="input input-mono" value="${defaultCost.toFixed(2).replace('.', ',')}" placeholder="0,00" required>
         </div>
         <div class="field">
-          <label for="cm-note" class="label-md text-muted">Notiz (Teile, Befund, Drehmomente)</label>
+          <div class="field-label-row">
+            <label for="cm-note" class="label-md text-muted">Notiz (Teile, Befund, Drehmomente)</label>
+            ${voiceButtonHtml('cm-note', 'Diktieren')}
+          </div>
           <textarea id="cm-note" name="note" rows="3" class="textarea" placeholder="z. B. ${escapeHtml(item.summary)}"></textarea>
+          ${voiceStatusHtml('cm-note')}
         </div>
         <p id="cm-error" class="form-error" hidden></p>
       </form>
@@ -132,6 +138,7 @@ export function openCompleteMaintenanceModal(item, currentKm, onSubmit) {
       <button type="button" class="btn btn-primary btn-sm" id="cm-save-btn">${icon('checkCircle', 'icon-sm')}<span>Speichern &amp; Reset</span></button>
     `,
     onMount(dialog) {
+      wireVoiceButtons(dialog);
       const form = dialog.querySelector('#complete-maint-form');
       const errEl = dialog.querySelector('#cm-error');
       const saveBtn = dialog.querySelector('#cm-save-btn');
@@ -206,8 +213,12 @@ export function openLogEntryModal({ entry = null, currentKm = 180000, onSubmit }
           <input id="le-title" name="title" type="text" class="input" value="${escapeHtml(isEdit ? entry.title : '')}" placeholder="z. B. Bremsbeläge VA gewechselt" required>
         </div>
         <div class="field">
-          <label for="le-note" class="label-md text-muted">Details / Notiz</label>
+          <div class="field-label-row">
+            <label for="le-note" class="label-md text-muted">Details / Notiz</label>
+            ${voiceButtonHtml('le-note', 'Diktieren')}
+          </div>
           <textarea id="le-note" name="note" rows="3" class="textarea" placeholder="Teilenummern, Werkstätten, Besonderheiten…">${escapeHtml(isEdit ? entry.note : '')}</textarea>
+          ${voiceStatusHtml('le-note')}
         </div>
         <p id="le-error" class="form-error" hidden></p>
       </form>
@@ -217,6 +228,7 @@ export function openLogEntryModal({ entry = null, currentKm = 180000, onSubmit }
       <button type="button" class="btn btn-primary btn-sm" id="le-save-btn">${icon('save', 'icon-sm')}<span>${isEdit ? 'Aktualisieren' : 'Eintrag speichern'}</span></button>
     `,
     onMount(dialog) {
+      wireVoiceButtons(dialog);
       const form = dialog.querySelector('#log-entry-form');
       const errEl = dialog.querySelector('#le-error');
       const saveBtn = dialog.querySelector('#le-save-btn');
@@ -339,11 +351,11 @@ export function openImageLightbox({ src, title = 'Vorschau', subtitle = '', file
   document.addEventListener('keydown', onModalKeyDown);
 }
 
-export function openMoreMenuSheet({ activeTab, counts, onNavigate, onOpenBackup }) {
+export function openMoreMenuSheet({ activeTab, counts, onNavigate, onOpenBackup, onOpenQr }) {
   const items = [
     { id: 'setup', hash: '#setup', label: 'Reifen & Setup', desc: counts.activeWheelLabel, iconName: 'wheel' },
     { id: 'belege', hash: '#belege', label: 'Belege-Tresor', desc: `${counts.docs} Belege & Gutachten`, iconName: 'folder' },
-    { id: 'studio', hash: '#studio', label: 'KI-Umbau-Studio', desc: `${counts.presets} Presets · Gemini Workflow`, iconName: 'sparkles' },
+    { id: 'studio', hash: '#studio', label: 'KI-Umbau-Studio', desc: `${counts.presets} Vorlagen · Prompt-Baukasten`, iconName: 'sparkles' },
   ];
 
   openModal({
@@ -354,7 +366,7 @@ export function openMoreMenuSheet({ activeTab, counts, onNavigate, onOpenBackup 
         ${items.map((it) => `
           <button type="button" class="card-interactive ${activeTab === it.id ? 'is-active-nav' : ''}" data-more-nav="${it.hash}">
             <div class="row-center" style="gap:12px;min-width:0">
-              <div class="status-icon-box" style="background:var(--secondary-container);color:var(--on-secondary-container)">
+              <div class="status-icon-box neutral-icon">
                 ${icon(it.iconName, 'icon-md')}
               </div>
               <div class="stack-sm" style="gap:2px;min-width:0;text-align:left">
@@ -366,9 +378,22 @@ export function openMoreMenuSheet({ activeTab, counts, onNavigate, onOpenBackup 
           </button>
         `).join('')}
 
+        <button type="button" class="card-interactive" id="more-qr-btn">
+          <div class="row-center" style="gap:12px;min-width:0">
+            <div class="status-icon-box neutral-icon">
+              ${icon('qrCode', 'icon-md')}
+            </div>
+            <div class="stack-sm" style="gap:2px;min-width:0;text-align:left">
+              <span class="title-md">QR-Code erstellen</span>
+              <span class="body-sm text-muted">Steckbrief, Notfall/TÜV &amp; Teilekiste</span>
+            </div>
+          </div>
+          <span class="text-primary">${icon('chevronRight', 'icon-md')}</span>
+        </button>
+
         <button type="button" class="card-interactive" id="more-backup-btn">
           <div class="row-center" style="gap:12px;min-width:0">
-            <div class="status-icon-box" style="background:var(--surface-container-high);color:var(--primary)">
+            <div class="status-icon-box neutral-icon">
               ${icon('backup', 'icon-md')}
             </div>
             <div class="stack-sm" style="gap:2px;min-width:0;text-align:left">
@@ -388,6 +413,10 @@ export function openMoreMenuSheet({ activeTab, counts, onNavigate, onOpenBackup 
           closeModal();
           onNavigate(target);
         });
+      });
+      dialog.querySelector('#more-qr-btn')?.addEventListener('click', () => {
+        closeModal();
+        if (typeof onOpenQr === 'function') onOpenQr();
       });
       dialog.querySelector('#more-backup-btn')?.addEventListener('click', () => {
         closeModal();

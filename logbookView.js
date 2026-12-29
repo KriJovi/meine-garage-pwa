@@ -69,7 +69,7 @@ export function renderLogbookView(main, state) {
               </span>
               <span class="display-md-mobile tabular-nums" style="font-family:var(--font-mono)">${formatEuro(totals.all)}</span>
             </div>
-            <div class="status-icon-box" style="background:var(--secondary-container);color:var(--on-secondary-container)">
+            <div class="status-icon-box neutral-icon">
               ${icon('receipt', 'icon-md')}
             </div>
           </div>

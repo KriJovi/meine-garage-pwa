@@ -3,6 +3,7 @@ import { copyToClipboard } from './clipboard.js';
 import { escapeHtml, formatDateDE, formatKm, parseGermanNumber, parseKmInput } from './format.js';
 import { createId, updateState } from './store.js';
 import { openConfirmModal, openModal, showToast } from './uiOverlays.js';
+import { openQrGeneratorModal } from './qrCode.js';
 
 let selectedSeason = null; // 'sommer' | 'winter'
 let specGroupFilter = 'alle';
@@ -256,6 +257,17 @@ export function renderSetupView(main, state) {
           </button>
         </div>
 
+        <button type="button" class="card-interactive" id="open-qr-setup-btn">
+          <div class="row-center" style="gap:12px">
+            <div class="status-icon-box neutral-icon">${icon('qrCode', 'icon-md')}</div>
+            <div class="stack-sm" style="gap:1px">
+              <span class="title-md">QR-Code erstellen</span>
+              <span class="body-sm text-muted">Steckbrief, Notfall/TÜV oder Teilekiste (PNG)</span>
+            </div>
+          </div>
+          <span class="text-primary">${icon('chevronRight', 'icon-md')}</span>
+        </button>
+
         <!-- Setup-Karte -->
         <article class="card card-pad stack-lg">
           <div class="row-between" style="align-items:flex-start;gap:10px">
@@ -396,6 +408,11 @@ export function renderSetupView(main, state) {
       selectedSeason = btn.dataset.season;
       renderSetupView(main, state);
     });
+  });
+
+  // QR Code Generator
+  main.querySelector('#open-qr-setup-btn')?.addEventListener('click', () => {
+    openQrGeneratorModal(state);
   });
 
   // Set Active

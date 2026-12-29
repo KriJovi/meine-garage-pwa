@@ -396,6 +396,21 @@ export function createDefaultState() {
       beforeImageId: null,
       afterImageId: null,
       sliderPos: 50,
+      vehicleMode: 'garage',
+      customVehicle: '',
+      paint: '354 Titansilber Metallic, OEM Klarlack',
+      wheelsStance: 'Avus MB4 18 Zoll Anthrazit matt, VA 8x18 ET34 / HA 9x18 ET37, 30/25 mm tiefer, bündiges Fitment',
+      bodyParts: 'M-Paket Frontstoßstange, schwarze Hochglanz-Nieren, 85 % Scheibentönung ab B-Säule',
+      locationLight: 'Ruhige Tiefgarage / Beton-Architektur, weiches Abendlicht (Blue Hour)',
+      cameraStyle: 'OEM+, 3/4 Frontansicht, 35mm-Optik, dezente Tiefenschärfe, fotorealistisch',
+      negativePrompt: 'Keine veränderte Kennzeichenposition, keine falschen Scheinwerfer, keine künstlichen Neon-Effekte, keine Verzerrungen, keine Aufkleber',
+      promptLang: 'de',
+    },
+    studioVehicles: [],
+    qrDrafts: {
+      emergencyText: 'Notfall-Info: Ersthelfer / Pannendienst bitte anrufen.\nTÜV / HU gültig bis: 02/2028\nKraftstoff: Super Plus 98 / Super 95\nAbschleppöse: Kofferraum rechts',
+      boxLocation: 'Keller Regal A1',
+      boxContent: 'Ölfilter MANN HU 925/4 x, Kupferringe M12×17×1,5, Trichter, 1 L 5W-40 LL-01',
     },
     modPresets: [
       {

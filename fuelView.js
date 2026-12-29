@@ -20,6 +20,7 @@ import {
 } from './fuelCalc.js';
 import { createId, updateState } from './store.js';
 import { openConfirmModal, openModal, showToast } from './uiOverlays.js';
+import { voiceButtonHtml, voiceStatusHtml, wireVoiceButtons } from './voiceInput.js';
 
 let chartMode = 'consumption'; // 'consumption' | 'monthly'
 let quickFormOpen = false;
@@ -140,13 +141,18 @@ function buildFuelFormFields(idPrefix, values, priceMode = 'total') {
     </label>
 
     <div class="field">
-      <label for="${idPrefix}-note" class="label-md text-muted">Notiz (optional)</label>
+      <div class="field-label-row">
+        <label for="${idPrefix}-note" class="label-md text-muted">Notiz (optional)</label>
+        ${voiceButtonHtml(`${idPrefix}-note`, 'Diktieren')}
+      </div>
       <input id="${idPrefix}-note" name="note" type="text" class="input" value="${escapeHtml(values.note)}" placeholder="z. B. Aral, Autobahn, Winterreifen">
+      ${voiceStatusHtml(`${idPrefix}-note`)}
     </div>
   `;
 }
 
 function wireFuelForm(container, idPrefix, initialMode = 'total') {
+  wireVoiceButtons(container);
   let mode = initialMode;
   const litersInput = container.querySelector(`#${idPrefix}-liters`);
   const priceInput = container.querySelector(`#${idPrefix}-price`);

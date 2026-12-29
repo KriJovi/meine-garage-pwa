@@ -268,21 +268,48 @@ export function validateBackupPayload(raw) {
     ? raw.lastBackupAt
     : null;
 
+  const strOr = (val, fallback) => (typeof val === 'string' ? val : fallback);
   const safeDraft = isPlainObject(raw.studioDraft)
     ? {
         selectedChips: Array.isArray(raw.studioDraft.selectedChips)
           ? raw.studioDraft.selectedChips.filter((c) => typeof c === 'string')
           : defaults.studioDraft.selectedChips,
-        customText: typeof raw.studioDraft.customText === 'string'
-          ? raw.studioDraft.customText
-          : defaults.studioDraft.customText,
+        customText: strOr(raw.studioDraft.customText, defaults.studioDraft.customText),
         beforeImageId: typeof raw.studioDraft.beforeImageId === 'string' ? raw.studioDraft.beforeImageId : null,
         afterImageId: typeof raw.studioDraft.afterImageId === 'string' ? raw.studioDraft.afterImageId : null,
         sliderPos: typeof raw.studioDraft.sliderPos === 'number' && Number.isFinite(raw.studioDraft.sliderPos)
           ? Math.max(0, Math.min(100, raw.studioDraft.sliderPos))
           : 50,
+        vehicleMode: strOr(raw.studioDraft.vehicleMode, defaults.studioDraft.vehicleMode),
+        customVehicle: strOr(raw.studioDraft.customVehicle, defaults.studioDraft.customVehicle),
+        paint: strOr(raw.studioDraft.paint, defaults.studioDraft.paint),
+        wheelsStance: strOr(raw.studioDraft.wheelsStance, defaults.studioDraft.wheelsStance),
+        bodyParts: strOr(raw.studioDraft.bodyParts, defaults.studioDraft.bodyParts),
+        locationLight: strOr(raw.studioDraft.locationLight, defaults.studioDraft.locationLight),
+        cameraStyle: strOr(raw.studioDraft.cameraStyle, defaults.studioDraft.cameraStyle),
+        negativePrompt: strOr(raw.studioDraft.negativePrompt, defaults.studioDraft.negativePrompt),
+        promptLang: raw.studioDraft.promptLang === 'en' ? 'en' : 'de',
       }
     : defaults.studioDraft;
+
+  const studioVehicles = Array.isArray(raw.studioVehicles)
+    ? raw.studioVehicles
+        .filter((sv) => isPlainObject(sv) && typeof sv.id === 'string' && sv.id.trim() && typeof sv.name === 'string' && sv.name.trim())
+        .map((sv) => ({
+          id: sv.id,
+          name: sv.name.trim(),
+          year: strOr(sv.year, ''),
+          bodyStyle: strOr(sv.bodyStyle, ''),
+        }))
+    : defaults.studioVehicles;
+
+  const qrDrafts = isPlainObject(raw.qrDrafts)
+    ? {
+        emergencyText: strOr(raw.qrDrafts.emergencyText, defaults.qrDrafts.emergencyText),
+        boxLocation: strOr(raw.qrDrafts.boxLocation, defaults.qrDrafts.boxLocation),
+        boxContent: strOr(raw.qrDrafts.boxContent, defaults.qrDrafts.boxContent),
+      }
+    : defaults.qrDrafts;
 
   const normalized = {
     schemaVersion: SCHEMA_VERSION,
@@ -309,10 +336,13 @@ export function validateBackupPayload(raw) {
       note: typeof entry.note === 'string' ? entry.note : '',
     })),
     studioDraft: safeDraft,
+    studioVehicles,
+    qrDrafts,
     modPresets: raw.modPresets.map((p) => ({
       ...p,
       selectedChips: p.selectedChips.filter((c) => typeof c === 'string'),
       customText: typeof p.customText === 'string' ? p.customText : '',
+      promptSnapshot: isPlainObject(p.promptSnapshot) ? p.promptSnapshot : null,
       beforeImageId: typeof p.beforeImageId === 'string' ? p.beforeImageId : null,
       afterImageId: typeof p.afterImageId === 'string' ? p.afterImageId : null,
       createdAt: typeof p.createdAt === 'string' ? p.createdAt : new Date().toISOString(),

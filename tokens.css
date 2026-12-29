@@ -1,100 +1,111 @@
 :root {
   color-scheme: dark;
 
-  /* Core Brand & Accents */
-  --primary: #ACC7FF;
-  --on-primary: #002E68;
-  --primary-container: #4F8FF9;
-  --on-primary-container: #002454;
+  /* Single restrained OEM Accent (cool M / ice blue) */
+  --primary: #6EA8FE;
+  --on-primary: #061830;
+  --primary-container: #4A8EF7;
+  --on-primary-container: #041226;
+  --primary-soft: rgba(110, 168, 254, 0.12);
+  --primary-border: rgba(110, 168, 254, 0.34);
 
-  --secondary: #B9C8DE;
-  --on-secondary: #233143;
-  --secondary-container: #39485A;
-  --on-secondary-container: #D4E4FA;
+  /* Neutral brushed silver / slate secondary (no rainbow tiles) */
+  --secondary: #A6B1C2;
+  --on-secondary: #151921;
+  --secondary-container: #1F232C;
+  --on-secondary-container: #D5DCE6;
 
-  --tertiary: #FFB778;
-  --on-tertiary: #4C2700;
-  --tertiary-container: #D67A07;
-  --on-tertiary-container: #2D2A28;
+  /* Muted warm accent (used sparingly for reminder/avg line) */
+  --tertiary: #C9B28B;
+  --on-tertiary: #231A0A;
+  --tertiary-container: #443722;
+  --on-tertiary-container: #F2E3C9;
 
-  --error: #FFB4AB;
-  --on-error: #690005;
-  --error-container: #93000A;
-  --on-error-container: #FFDAD6;
+  /* Errors */
+  --error: #F28B82;
+  --on-error: #3B0906;
+  --error-container: #3D1719;
+  --on-error-container: #FADAD7;
 
-  /* Dark Mode Surfaces */
-  --background: #11131A;
-  --on-background: #E1E2EB;
-  --surface: #11131A;
-  --surface-dim: #11131A;
-  --surface-bright: #373940;
-  --surface-container-lowest: #0B0E14;
-  --surface-container-low: #191C22;
-  --surface-container: #1D2026;
-  --surface-container-high: #272A31;
-  --surface-container-highest: #32353C;
+  /* Deep Anthracite / Graphite Dark Mode Surfaces */
+  --background: #0B0C0F;
+  --on-background: #F2F4F8;
+  --surface: #0B0C0F;
+  --surface-dim: #0B0C0F;
+  --surface-bright: #2A2E38;
+  --surface-container-lowest: #07080B;
+  --surface-container-low: #111318;
+  --surface-container: #16181E;
+  --surface-container-high: #1E2129;
+  --surface-container-highest: #272B35;
 
-  /* Text & Borders */
-  --on-surface: #E1E2EB;
-  --surface-variant: #424753;
-  --on-surface-variant: #C2C6D5;
-  --outline: #8C909E;
-  --outline-variant: #424753;
+  /* Frosted Glass (Header & Bottom Nav only) */
+  --glass-bg: rgba(11, 12, 15, 0.80);
+  --glass-nav-bg: rgba(17, 19, 24, 0.84);
 
-  --inverse-surface: #E1E2EB;
-  --inverse-on-surface: #2E3037;
-  --inverse-primary: #005BBF;
-  --scrim: rgba(11, 14, 20, 0.78);
+  /* Text & Hairline Borders */
+  --on-surface: #F2F4F8;
+  --surface-variant: #252933;
+  --on-surface-variant: #9AA3B2;
+  --outline: #6B7485;
+  --outline-variant: rgba(255, 255, 255, 0.08);
+  --outline-strong: rgba(255, 255, 255, 0.14);
 
-  /* Wartungs-Ampel (strikt nur für Status, nie dekorativ) */
+  --inverse-surface: #F2F4F8;
+  --inverse-on-surface: #1A1C22;
+  --inverse-primary: #1F5EB8;
+  --scrim: rgba(7, 8, 11, 0.82);
+
+  /* Maintenance Status Traffic-Light (strictly status-only, muted & precise) */
   --status-ok: #4ADE80;
-  --on-status-ok: #052E16;
-  --status-ok-container: #143322;
-  --on-status-ok-container: #86EFAC;
+  --on-status-ok: #052812;
+  --status-ok-container: rgba(74, 222, 128, 0.11);
+  --on-status-ok-container: #95E9B4;
 
   --status-warn: #FBBF24;
-  --on-status-warn: #451A03;
-  --status-warn-container: #38260E;
-  --on-status-warn-container: #FDE68A;
+  --on-status-warn: #331802;
+  --status-warn-container: rgba(251, 191, 36, 0.12);
+  --on-status-warn-container: #FDE090;
 
   --status-due: #F87171;
-  --on-status-due: #450A0A;
-  --status-due-container: #3B1518;
-  --on-status-due-container: #FCA5A5;
+  --on-status-due: #390A0A;
+  --status-due-container: rgba(248, 113, 113, 0.12);
+  --on-status-due-container: #FCB0B0;
 
   /* Fonts */
-  --font-display: "Hubot Sans", system-ui, -apple-system, sans-serif;
-  --font-body: "Commissioner", system-ui, -apple-system, sans-serif;
+  --font-display: "Hubot Sans", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: "Commissioner", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: "Red Hat Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* Spacing (4/8px grid) */
+  /* Spacing (generous OEM breathing room) */
   --gutter-xs: 4px;
   --gutter-sm: 8px;
   --gutter-md: 12px;
-  --gutter-lg: 16px;
-  --gutter-xl: 24px;
+  --gutter-lg: 18px;
+  --gutter-xl: 26px;
   --section: 32px;
-  --page-margin: 16px;
+  --page-margin: 18px;
 
-  /* Shapes / Radii */
-  --radius-xs: 4px;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-xl: 20px;
+  /* Shapes / Radii (16-20px cards) */
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 22px;
   --radius-full: 9999px;
 
   /* Motion */
   --ease-state: cubic-bezier(0.2, 0, 0, 1);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
-  --duration-state: 120ms;
+  --duration-state: 140ms;
   --duration-enter: 220ms;
   --duration-exit: 150ms;
 
-  /* Layout */
+  /* Layout & iPhone Touch Ergonomics */
   --shell-max-width: 480px;
-  --header-height: 64px;
-  --bottom-nav-height: 64px;
+  --header-height: 58px;
+  --bottom-nav-height: 66px;
+  --touch-min: 44px;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-top: env(safe-area-inset-top, 0px);
 }

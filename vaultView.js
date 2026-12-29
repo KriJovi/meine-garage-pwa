@@ -11,6 +11,7 @@ import { compressImageFile } from './imageCompress.js';
 import { cleanupOrphanedImages, getImageUrl, putImage } from './imageDb.js';
 import { createId, getReferencedImageIds, updateState } from './store.js';
 import { closeModal, openConfirmModal, openImageLightbox, openModal, showToast } from './uiOverlays.js';
+import { voiceButtonHtml, voiceStatusHtml, wireVoiceButtons } from './voiceInput.js';
 
 let docFilter = 'alle';
 
@@ -89,8 +90,12 @@ function openDocumentModal(existing = null, onSaved) {
         </div>
 
         <div class="field">
-          <label for="doc-note" class="label-md text-muted">Notiz (optional)</label>
+          <div class="field-label-row">
+            <label for="doc-note" class="label-md text-muted">Notiz (optional)</label>
+            ${voiceButtonHtml('doc-note', 'Diktieren')}
+          </div>
           <textarea id="doc-note" rows="2" class="textarea" placeholder="z. B. Prüfnummer, KBA-Nr., Werkstatt…">${escapeHtml(isEdit ? existing.note : '')}</textarea>
+          ${voiceStatusHtml('doc-note')}
         </div>
 
         <p id="doc-error" class="form-error" hidden></p>
@@ -101,6 +106,7 @@ function openDocumentModal(existing = null, onSaved) {
       <button type="button" class="btn btn-primary btn-sm" id="doc-save-btn">${icon('save', 'icon-sm')}<span>Speichern</span></button>
     `,
     onMount(dialog) {
+      wireVoiceButtons(dialog);
       const fileInput = dialog.querySelector('#doc-file');
       const fileLabel = dialog.querySelector('#doc-file-label');
       const errEl = dialog.querySelector('#doc-error');

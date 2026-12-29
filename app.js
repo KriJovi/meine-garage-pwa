@@ -10,6 +10,8 @@ import { getSetupHeader, renderSetupView } from './setupView.js';
 import { getVaultHeader, renderVaultView } from './vaultView.js';
 import { renderPrintSheet } from './printSheet.js';
 import { openBackupModal, openMoreMenuSheet, showToast } from './uiOverlays.js';
+import { openQrGeneratorModal } from './qrCode.js';
+import { stopActiveVoiceDictation } from './voiceInput.js';
 
 const headerEl = document.getElementById('app-header');
 const mainEl = document.getElementById('app-main');
@@ -90,6 +92,7 @@ function renderBottomNav(activeTab, state, openBackup) {
       },
       onNavigate: navigate,
       onOpenBackup: openBackup,
+      onOpenQr: () => openQrGeneratorModal(getState()),
     });
   });
 }
@@ -156,6 +159,7 @@ setStoreErrorHandler((msg) => showToast(msg, 'error', 4600));
 initStore();
 subscribe(() => renderApp());
 window.addEventListener('hashchange', () => {
+  stopActiveVoiceDictation();
   renderApp();
   window.scrollTo({ top: 0, behavior: 'auto' });
 });
