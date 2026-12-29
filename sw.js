@@ -1,4 +1,4 @@
-const CACHE_NAME = 'meine-garage-shell-v4';
+const CACHE_NAME = 'meine-garage-shell-v6';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -8,29 +8,19 @@ const STATIC_ASSETS = [
   './components.css',
   './print.css',
   './app.js',
-  './defaultState.js',
-  './store.js',
-  './imageDb.js',
-  './format.js',
+  './e46Catalog.js',
   './maintenance.js',
-  './fuelCalc.js',
-  './imageCompress.js',
+  './smartImport.js',
+  './store.js',
+  './format.js',
   './clipboard.js',
   './icons.js',
-  './voiceInput.js',
-  './qrCode.js',
-  './dashboardView.js',
-  './maintenanceView.js',
-  './fuelView.js',
-  './setupView.js',
-  './vaultView.js',
-  './studioView.js',
-  './logbookView.js',
-  './printSheet.js',
   './uiOverlays.js',
-  './e46-hero.jpg',
-  './e46-before.jpg',
-  './e46-after-demo.jpg',
+  './intervalsView.js',
+  './tutorialsView.js',
+  './wartungView.js',
+  './scheckheftView.js',
+  './printSheet.js',
   './icon-192.png',
   './icon-512.png',
 ];
@@ -65,19 +55,13 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // Google Fonts: stale-while-revalidate
-  if (
-    url.hostname === 'fonts.googleapis.com' ||
-    url.hostname === 'fonts.gstatic.com'
-  ) {
+  if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
     event.respondWith(
       caches.open(CACHE_NAME).then(async (cache) => {
         const cached = await cache.match(request);
         const networkPromise = fetch(request)
           .then((response) => {
-            if (response && response.ok) {
-              cache.put(request, response.clone());
-            }
+            if (response && response.ok) cache.put(request, response.clone());
             return response;
           })
           .catch(() => cached);
@@ -87,7 +71,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Own origin: cache-first with network fallback
   if (url.origin === self.location.origin) {
     event.respondWith(
       caches.match(request).then((cached) => {
@@ -100,12 +83,7 @@ self.addEventListener('fetch', (event) => {
             }
             return response;
           })
-          .catch(() => {
-            if (request.mode === 'navigate') {
-              return caches.match('./index.html');
-            }
-            return undefined;
-          });
+          .catch(() => (request.mode === 'navigate' ? caches.match('./index.html') : undefined));
       }),
     );
   }

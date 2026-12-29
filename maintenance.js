@@ -1,7 +1,5 @@
-import { formatDateDE, formatKm, formatMonthYearDE } from './format.js';
+import { formatDateDE, formatKm } from './format.js';
 
-const WARN_KM = 2000;
-const WARN_DAYS = 60;
 const MS_PER_DAY = 86400000;
 
 function parseIsoUtc(iso) {
@@ -15,7 +13,7 @@ export function addMonthsISO(iso, months) {
   if (!parts || !Number.isFinite(months)) return null;
   const totalMonths = parts.y * 12 + (parts.m - 1) + Math.round(months);
   const targetYear = Math.floor(totalMonths / 12);
-  const targetMonth = totalMonths % 12; // 0..11
+  const targetMonth = totalMonths % 12;
   const lastDay = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
   const targetDay = Math.min(parts.d, lastDay);
   return `${targetYear}-${String(targetMonth + 1).padStart(2, '0')}-${String(targetDay).padStart(2, '0')}`;
@@ -36,23 +34,67 @@ export function diffCalendarDays(fromDate, toIso) {
   return Math.round((toUtc - fromUtc) / MS_PER_DAY);
 }
 
-/**
- * Live-Ampel-Logik (was zuerst eintritt: km oder Tage)
- * - OK:   > 2.000 km UND > 60 Tage
- * - Warn: <= 2.000 km ODER <= 60 Tage (beide > 0)
- * - Due:  <= 0 km ODER <= 0 Tage
- */
-export function evaluateMaintenanceItem(item, currentKm, today = new Date()) {
-  const dueKm = item.intervalKm != null ? item.lastDoneKm + item.intervalKm : null;
-  const remainingKm = dueKm != null ? dueKm - currentKm : null;
+export function describeIntervalRule(item) {
+  const parts = [];
+  if (item.intervalKm != null) parts.push(`alle ${formatKm(item.intervalKm)}`);
+  if (item.intervalMonths != null) parts.push(`alle ${item.intervalMonths} Mon.`);
+  if (parts.length === 0) return 'Nach Bedarf / Kontrolle';
+  return parts.join(' · ');
+}
 
-  const dueDate = item.intervalMonths != null ? addMonthsISO(item.lastDoneDate, item.intervalMonths) : null;
+/**
+ * 4-stufige Ampel-Engine (was zuerst eintritt: km oder Monate)
+ * - open: Keine letzte Durchführung eingetragen (neutral)
+ * - due:  <= 0 km ODER <= 0 Tage (rot)
+ * - warn: <= warnKm ODER <= warnDays (gelb; max 2.000 km / 60 Tage bzw. 20 % bei kurzen Intervallen)
+ * - ok:   darüber (grün)
+ */
+export function evaluateInterval(item, currentKm, today = new Date()) {
+  const hasKmRule = item.intervalKm != null && item.intervalKm > 0;
+  const hasMonthRule = item.intervalMonths != null && item.intervalMonths > 0;
+  const hasLastKm = typeof item.lastDoneKm === 'number' && Number.isFinite(item.lastDoneKm);
+  const hasLastDate = typeof item.lastDoneDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.lastDoneDate);
+
+  const canEvalKm = hasKmRule && hasLastKm && Number.isFinite(currentKm) && currentKm > 0;
+  const canEvalDate = hasMonthRule && hasLastDate;
+
+  const ruleText = describeIntervalRule(item);
+
+  if (!canEvalKm && !canEvalDate) {
+    let hint = `${ruleText} · Noch nicht eingetragen`;
+    if (hasKmRule && hasLastKm && (!currentKm || currentKm <= 0)) {
+      hint = `Zuletzt bei ${formatKm(item.lastDoneKm)} · Aktuellen km-Stand oben eintragen`;
+    } else if (!hasKmRule && !hasMonthRule) {
+      hint = hasLastDate || hasLastKm
+        ? `Zuletzt: ${[hasLastDate ? formatDateDE(item.lastDoneDate) : '', hasLastKm ? formatKm(item.lastDoneKm) : ''].filter(Boolean).join(' · ')}`
+        : 'Kontrollpunkt · Noch kein Eintrag';
+    }
+    return {
+      status: 'open',
+      urgencyRank: 3,
+      badgeText: 'Offen',
+      detailText: hint,
+      dueKm: null,
+      remainingKm: null,
+      dueDate: null,
+      remainingDays: null,
+      warnKm: null,
+      warnDays: null,
+    };
+  }
+
+  const dueKm = canEvalKm ? item.lastDoneKm + item.intervalKm : null;
+  const remainingKm = dueKm != null ? dueKm - currentKm : null;
+  const warnKm = hasKmRule ? Math.min(2000, Math.max(20, Math.round(item.intervalKm * 0.2))) : 2000;
+
+  const dueDate = canEvalDate ? addMonthsISO(item.lastDoneDate, item.intervalMonths) : null;
   const remainingDays = dueDate != null ? diffCalendarDays(today, dueDate) : null;
+  const warnDays = hasMonthRule ? Math.min(60, Math.max(5, Math.round(item.intervalMonths * 30 * 0.2))) : 60;
 
   const isDueKm = remainingKm !== null && remainingKm <= 0;
   const isDueDate = remainingDays !== null && remainingDays <= 0;
-  const isWarnKm = remainingKm !== null && remainingKm > 0 && remainingKm <= WARN_KM;
-  const isWarnDate = remainingDays !== null && remainingDays > 0 && remainingDays <= WARN_DAYS;
+  const isWarnKm = remainingKm !== null && remainingKm > 0 && remainingKm <= warnKm;
+  const isWarnDate = remainingDays !== null && remainingDays > 0 && remainingDays <= warnDays;
 
   let status = 'ok';
   let urgencyRank = 2;
@@ -65,7 +107,7 @@ export function evaluateMaintenanceItem(item, currentKm, today = new Date()) {
   }
 
   let badgeText = 'OK';
-  let detailText = item.summary || '';
+  let detailText = ruleText;
 
   if (status === 'due') {
     if (isDueKm && remainingKm < 0) {
@@ -73,16 +115,16 @@ export function evaluateMaintenanceItem(item, currentKm, today = new Date()) {
       detailText = `${formatKm(Math.abs(remainingKm))} über Intervall (bei ${formatKm(dueKm)})`;
     } else if (isDueKm) {
       badgeText = 'Fällig';
-      detailText = `Intervall ${formatKm(item.intervalKm)} erreicht (${formatKm(dueKm)})`;
+      detailText = `Fällig bei ${formatKm(dueKm)}`;
     } else if (remainingDays < 0) {
       badgeText = 'Überfällig';
-      detailText = `Seit ${Math.abs(remainingDays)} Tagen fällig (${formatDateDE(dueDate)})`;
+      detailText = `Seit ${Math.abs(remainingDays)} Tagen überfällig (${formatDateDE(dueDate)})`;
     } else {
       badgeText = 'Fällig';
       detailText = `Heute fällig (${formatDateDE(dueDate)})`;
     }
   } else if (status === 'warn') {
-    const kmTriggers = isWarnKm && (!isWarnDate || remainingKm / WARN_KM <= remainingDays / WARN_DAYS);
+    const kmTriggers = isWarnKm && (!isWarnDate || remainingKm / warnKm <= remainingDays / warnDays);
     if (kmTriggers) {
       badgeText = `In ${formatKm(remainingKm)}`;
       detailText = `Fällig bei ${formatKm(dueKm)}${dueDate ? ` · spätestens ${formatDateDE(dueDate)}` : ''}`;
@@ -91,11 +133,7 @@ export function evaluateMaintenanceItem(item, currentKm, today = new Date()) {
       detailText = `Fällig am ${formatDateDE(dueDate)}${dueKm !== null ? ` · oder bei ${formatKm(dueKm)}` : ''}`;
     }
   } else {
-    if (item.id === 'tuev' && dueDate) {
-      badgeText = 'Gültig';
-      const monthsLeft = Math.max(1, Math.round(remainingDays / 30.4));
-      detailText = `Plakette gültig bis ${formatMonthYearDE(dueDate)} (noch ca. ${monthsLeft} Mon.)`;
-    } else if (remainingKm !== null && dueDate !== null) {
+    if (remainingKm !== null && dueDate !== null) {
       detailText = `Noch ${formatKm(remainingKm)} · oder bis ${formatDateDE(dueDate)}`;
     } else if (remainingKm !== null) {
       detailText = `Noch ${formatKm(remainingKm)} (bei ${formatKm(dueKm)})`;
@@ -113,26 +151,31 @@ export function evaluateMaintenanceItem(item, currentKm, today = new Date()) {
     remainingKm,
     dueDate,
     remainingDays,
+    warnKm,
+    warnDays,
   };
 }
 
-export function sortAndEvaluateItems(items, currentKm, today = new Date()) {
+export function sortAndEvaluateIntervals(items, currentKm, today = new Date()) {
   return items
     .map((item) => ({
       item,
-      eval: evaluateMaintenanceItem(item, currentKm, today),
+      eval: evaluateInterval(item, currentKm, today),
     }))
     .sort((a, b) => {
       if (a.eval.urgencyRank !== b.eval.urgencyRank) {
         return a.eval.urgencyRank - b.eval.urgencyRank;
       }
+      if (a.eval.urgencyRank === 3) {
+        return String(a.item.title).localeCompare(String(b.item.title), 'de');
+      }
       const aScore = Math.min(
-        a.eval.remainingKm !== null ? a.eval.remainingKm / WARN_KM : Infinity,
-        a.eval.remainingDays !== null ? a.eval.remainingDays / WARN_DAYS : Infinity,
+        a.eval.remainingKm !== null && a.eval.warnKm ? a.eval.remainingKm / a.eval.warnKm : Infinity,
+        a.eval.remainingDays !== null && a.eval.warnDays ? a.eval.remainingDays / a.eval.warnDays : Infinity,
       );
       const bScore = Math.min(
-        b.eval.remainingKm !== null ? b.eval.remainingKm / WARN_KM : Infinity,
-        b.eval.remainingDays !== null ? b.eval.remainingDays / WARN_DAYS : Infinity,
+        b.eval.remainingKm !== null && b.eval.warnKm ? b.eval.remainingKm / b.eval.warnKm : Infinity,
+        b.eval.remainingDays !== null && b.eval.warnDays ? b.eval.remainingDays / b.eval.warnDays : Infinity,
       );
       return aScore - bScore;
     });

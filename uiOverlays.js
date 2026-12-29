@@ -1,8 +1,20 @@
 import { icon } from './icons.js';
-import { escapeHtml, formatBytes, formatDateDE, formatKm, formatEuro, parseGermanNumber, parseKmInput, todayISO } from './format.js';
-import { exportBackupJson, importBackupJson, markBackupExported, resetToDefaults, getState, getReferencedImageIds } from './store.js';
-import { cleanupOrphanedImages, getStorageUsage } from './imageDb.js';
-import { stopActiveVoiceDictation, voiceButtonHtml, voiceStatusHtml, wireVoiceButtons } from './voiceInput.js';
+import {
+  escapeHtml,
+  parseGermanNumber,
+  parseKmInput,
+  todayISO,
+} from './format.js';
+import { INTERVAL_CATEGORIES } from './e46Catalog.js';
+import {
+  createId,
+  exportBackupJson,
+  exportCsv,
+  getState,
+  importBackupJson,
+  resetAllData,
+  updateState,
+} from './store.js';
 
 let activeModalClose = null;
 
@@ -14,9 +26,7 @@ export function showToast(message, variant = 'ok', durationMs = 2800) {
   el.setAttribute('role', variant === 'error' ? 'alert' : 'status');
   el.innerHTML = `${icon(variant === 'error' ? 'alert' : 'checkCircle', 'icon-sm')}<span>${escapeHtml(message)}</span>`;
   root.appendChild(el);
-  while (root.children.length > 3) {
-    root.removeChild(root.firstElementChild);
-  }
+  while (root.children.length > 3) root.removeChild(root.firstElementChild);
   window.setTimeout(() => {
     el.style.opacity = '0';
     el.style.transform = 'translateY(4px)';
@@ -26,7 +36,6 @@ export function showToast(message, variant = 'ok', durationMs = 2800) {
 }
 
 export function closeModal() {
-  stopActiveVoiceDictation();
   const root = document.getElementById('modal-root');
   if (!root) return;
   root.hidden = true;
@@ -40,20 +49,18 @@ export function closeModal() {
 }
 
 function onModalKeyDown(e) {
-  if (e.key === 'Escape') {
-    closeModal();
-  }
+  if (e.key === 'Escape') closeModal();
 }
 
-export function openModal({ title, subtitle = '', bodyHtml, footerHtml = '', onMount, onClose }) {
+export function openModal({ title, subtitle = '', bodyHtml, footerHtml = '', onMount, onClose, wide = false }) {
   const root = document.getElementById('modal-root');
   if (!root) return;
   activeModalClose = onClose || null;
   root.hidden = false;
   root.innerHTML = `
-    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-dialog ${wide ? 'modal-wide' : ''}" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <div class="modal-header">
-        <div class="stack-sm" style="gap:2px">
+        <div class="stack-xs" style="min-width:0">
           <h2 id="modal-title" class="headline-md">${escapeHtml(title)}</h2>
           ${subtitle ? `<p class="body-sm text-muted">${escapeHtml(subtitle)}</p>` : ''}
         </div>
@@ -74,11 +81,8 @@ export function openModal({ title, subtitle = '', bodyHtml, footerHtml = '', onM
   });
   document.addEventListener('keydown', onModalKeyDown);
 
-  if (typeof onMount === 'function') {
-    onMount(root.querySelector('.modal-dialog'));
-  }
-
-  const firstInput = root.querySelector('input, textarea, select, button.btn-primary');
+  if (typeof onMount === 'function') onMount(root.querySelector('.modal-dialog'));
+  const firstInput = root.querySelector('input:not([type="checkbox"]):not([type="file"]), textarea, select, button.btn-primary');
   if (firstInput && typeof firstInput.focus === 'function') {
     window.requestAnimationFrame(() => firstInput.focus());
   }
@@ -101,440 +105,478 @@ export function openConfirmModal({ title, message, confirmLabel = 'Löschen', da
   });
 }
 
-export function openCompleteMaintenanceModal(item, currentKm, onSubmit) {
-  const defaultCost = item.parts.reduce((sum, p) => sum + (Number(p.price) || 0), 0);
-  openModal({
-    title: 'Als erledigt protokollieren',
-    subtitle: item.title,
-    bodyHtml: `
-      <form id="complete-maint-form" class="stack-md" novalidate>
-        <div class="field-grid-2">
-          <div class="field">
-            <label for="cm-date" class="label-md text-muted">Datum</label>
-            <input id="cm-date" name="date" type="date" class="input input-mono" value="${todayISO()}" required>
-          </div>
-          <div class="field">
-            <label for="cm-km" class="label-md text-muted">Kilometerstand</label>
-            <input id="cm-km" name="km" type="text" inputmode="numeric" class="input input-mono" value="${currentKm}" required>
-          </div>
-        </div>
-        <div class="field">
-          <label for="cm-cost" class="label-md text-muted">Kosten (€)</label>
-          <input id="cm-cost" name="cost" type="text" inputmode="decimal" class="input input-mono" value="${defaultCost.toFixed(2).replace('.', ',')}" placeholder="0,00" required>
-        </div>
-        <div class="field">
-          <div class="field-label-row">
-            <label for="cm-note" class="label-md text-muted">Notiz (Teile, Befund, Drehmomente)</label>
-            ${voiceButtonHtml('cm-note', 'Diktieren')}
-          </div>
-          <textarea id="cm-note" name="note" rows="3" class="textarea" placeholder="z. B. ${escapeHtml(item.summary)}"></textarea>
-          ${voiceStatusHtml('cm-note')}
-        </div>
-        <p id="cm-error" class="form-error" hidden></p>
-      </form>
-    `,
-    footerHtml: `
-      <button type="button" class="btn btn-secondary btn-sm" data-modal-close>Abbrechen</button>
-      <button type="button" class="btn btn-primary btn-sm" id="cm-save-btn">${icon('checkCircle', 'icon-sm')}<span>Speichern &amp; Reset</span></button>
-    `,
-    onMount(dialog) {
-      wireVoiceButtons(dialog);
-      const form = dialog.querySelector('#complete-maint-form');
-      const errEl = dialog.querySelector('#cm-error');
-      const saveBtn = dialog.querySelector('#cm-save-btn');
-
-      const submit = () => {
-        const dateVal = form.date.value.trim();
-        const kmVal = parseKmInput(form.km.value);
-        const costVal = parseGermanNumber(form.cost.value);
-        const noteVal = form.note.value.trim();
-
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(dateVal)) {
-          errEl.textContent = 'Bitte ein gültiges Datum wählen.';
-          errEl.hidden = false;
-          return;
-        }
-        if (!Number.isFinite(kmVal) || kmVal < 0 || kmVal > 9999999) {
-          errEl.textContent = 'Bitte einen gültigen Kilometerstand eingeben.';
-          errEl.hidden = false;
-          return;
-        }
-        if (!Number.isFinite(costVal) || costVal < 0) {
-          errEl.textContent = 'Bitte gültige Kosten eingeben (z. B. 77,60).';
-          errEl.hidden = false;
-          return;
-        }
-        errEl.hidden = true;
-        closeModal();
-        onSubmit({ date: dateVal, km: kmVal, cost: Math.round(costVal * 100) / 100, note: noteVal });
-      };
-
-      saveBtn.addEventListener('click', submit);
-      form.addEventListener('submit', (e) => {
-        e.preventDefault();
-        submit();
-      });
-    },
-  });
-}
-
-export function openLogEntryModal({ entry = null, currentKm = 180000, onSubmit }) {
-  const isEdit = Boolean(entry);
-  openModal({
-    title: isEdit ? 'Eintrag bearbeiten' : 'Neuer Scheckheft-Eintrag',
-    bodyHtml: `
-      <form id="log-entry-form" class="stack-md" novalidate>
-        <div class="field-grid-2">
-          <div class="field">
-            <label for="le-date" class="label-md text-muted">Datum</label>
-            <input id="le-date" name="date" type="date" class="input input-mono" value="${escapeHtml(isEdit ? entry.date : todayISO())}" required>
-          </div>
-          <div class="field">
-            <label for="le-km" class="label-md text-muted">Kilometerstand</label>
-            <input id="le-km" name="km" type="text" inputmode="numeric" class="input input-mono" value="${escapeHtml(isEdit ? entry.km : currentKm)}" required>
-          </div>
-        </div>
-        <div class="field-grid-2">
-          <div class="field">
-            <label for="le-category" class="label-md text-muted">Kategorie</label>
-            <select id="le-category" name="category" class="select">
-              <option value="wartung" ${entry?.category === 'wartung' || !isEdit ? 'selected' : ''}>Wartung</option>
-              <option value="reparatur" ${entry?.category === 'reparatur' ? 'selected' : ''}>Reparatur</option>
-              <option value="umbau" ${entry?.category === 'umbau' ? 'selected' : ''}>Umbau</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="le-cost" class="label-md text-muted">Kosten (€)</label>
-            <input id="le-cost" name="cost" type="text" inputmode="decimal" class="input input-mono" value="${escapeHtml(isEdit ? entry.cost.toFixed(2).replace('.', ',') : '')}" placeholder="0,00" required>
-          </div>
-        </div>
-        <div class="field">
-          <label for="le-title" class="label-md text-muted">Titel / Arbeit</label>
-          <input id="le-title" name="title" type="text" class="input" value="${escapeHtml(isEdit ? entry.title : '')}" placeholder="z. B. Bremsbeläge VA gewechselt" required>
-        </div>
-        <div class="field">
-          <div class="field-label-row">
-            <label for="le-note" class="label-md text-muted">Details / Notiz</label>
-            ${voiceButtonHtml('le-note', 'Diktieren')}
-          </div>
-          <textarea id="le-note" name="note" rows="3" class="textarea" placeholder="Teilenummern, Werkstätten, Besonderheiten…">${escapeHtml(isEdit ? entry.note : '')}</textarea>
-          ${voiceStatusHtml('le-note')}
-        </div>
-        <p id="le-error" class="form-error" hidden></p>
-      </form>
-    `,
-    footerHtml: `
-      <button type="button" class="btn btn-secondary btn-sm" data-modal-close>Abbrechen</button>
-      <button type="button" class="btn btn-primary btn-sm" id="le-save-btn">${icon('save', 'icon-sm')}<span>${isEdit ? 'Aktualisieren' : 'Eintrag speichern'}</span></button>
-    `,
-    onMount(dialog) {
-      wireVoiceButtons(dialog);
-      const form = dialog.querySelector('#log-entry-form');
-      const errEl = dialog.querySelector('#le-error');
-      const saveBtn = dialog.querySelector('#le-save-btn');
-
-      const submit = () => {
-        const dateVal = form.date.value.trim();
-        const kmVal = parseKmInput(form.km.value);
-        const categoryVal = form.category.value;
-        const costVal = parseGermanNumber(form.cost.value || '0');
-        const titleVal = form.title.value.trim();
-        const noteVal = form.note.value.trim();
-
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(dateVal)) {
-          errEl.textContent = 'Bitte ein gültiges Datum wählen.';
-          errEl.hidden = false;
-          return;
-        }
-        if (!Number.isFinite(kmVal) || kmVal < 0 || kmVal > 9999999) {
-          errEl.textContent = 'Bitte einen gültigen Kilometerstand eingeben.';
-          errEl.hidden = false;
-          return;
-        }
-        if (!titleVal) {
-          errEl.textContent = 'Bitte einen Titel angeben.';
-          errEl.hidden = false;
-          return;
-        }
-        if (!Number.isFinite(costVal) || costVal < 0) {
-          errEl.textContent = 'Bitte gültige Kosten eingeben (z. B. 125,50).';
-          errEl.hidden = false;
-          return;
-        }
-        errEl.hidden = true;
-        closeModal();
-        onSubmit({
-          date: dateVal,
-          km: kmVal,
-          category: categoryVal,
-          cost: Math.round(costVal * 100) / 100,
-          title: titleVal,
-          note: noteVal,
-        });
-      };
-
-      saveBtn.addEventListener('click', submit);
-      form.addEventListener('submit', (e) => {
-        e.preventDefault();
-        submit();
-      });
-    },
-  });
-}
-
-export function triggerJsonBackupDownload() {
+export function downloadTextFile(filename, content, mimeType) {
   try {
-    const json = exportBackupJson();
-    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const blob = new Blob([content], { type: mimeType });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `meine-garage-backup-${todayISO()}.json`;
+    a.download = filename;
     document.body.appendChild(a);
     a.click();
     a.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    markBackupExported();
-    showToast('JSON-Backup wurde heruntergeladen.');
-    return { ok: true };
+    return true;
   } catch {
-    return { ok: false, error: 'Backup-Datei konnte nicht erstellt werden.' };
+    return false;
   }
 }
 
-export function openImageLightbox({ src, title = 'Vorschau', subtitle = '', filename = 'beleg.jpg' }) {
-  const root = document.getElementById('modal-root');
-  if (!root) return;
-  let zoomed = false;
-  activeModalClose = null;
-  root.hidden = false;
-  root.innerHTML = `
-    <div class="lightbox-dialog" role="dialog" aria-modal="true" aria-label="${escapeHtml(title)}">
-      <div class="lightbox-bar">
-        <div class="stack-sm" style="gap:2px;min-width:0">
-          <span class="headline-sm" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(title)}</span>
-          ${subtitle ? `<span class="body-sm text-muted">${escapeHtml(subtitle)}</span>` : ''}
-        </div>
-        <div class="row-center" style="flex-shrink:0">
-          <button type="button" class="btn-icon btn-icon-sm" id="lb-zoom-btn" aria-label="Zoom umschalten">
-            ${icon('zoomIn', 'icon-sm')}
-          </button>
-          <a href="${escapeHtml(src)}" download="${escapeHtml(filename)}" class="btn-icon btn-icon-sm" aria-label="Bild herunterladen">
-            ${icon('download', 'icon-sm')}
-          </a>
-          <button type="button" class="btn-icon btn-icon-sm" data-modal-close aria-label="Vorschau schließen">
-            ${icon('close', 'icon-sm')}
-          </button>
-        </div>
-      </div>
-      <div class="lightbox-stage" id="lb-stage">
-        <img src="${escapeHtml(src)}" alt="${escapeHtml(title)}" class="lightbox-img" id="lb-img">
-      </div>
-    </div>
-  `;
-
-  root.onclick = (e) => {
-    if (e.target === root) closeModal();
-  };
-  root.querySelectorAll('[data-modal-close]').forEach((btn) => {
-    btn.addEventListener('click', closeModal);
-  });
-  const img = root.querySelector('#lb-img');
-  const stage = root.querySelector('#lb-stage');
-  const toggleZoom = () => {
-    zoomed = !zoomed;
-    img.classList.toggle('is-zoomed', zoomed);
-    stage.classList.toggle('is-zoomed', zoomed);
-  };
-  root.querySelector('#lb-zoom-btn')?.addEventListener('click', toggleZoom);
-  img?.addEventListener('click', toggleZoom);
-  document.addEventListener('keydown', onModalKeyDown);
+export function triggerJsonBackupExport() {
+  const ok = downloadTextFile(`meine-garage-backup-${todayISO()}.json`, exportBackupJson(), 'application/json;charset=utf-8');
+  if (ok) showToast('JSON-Backup heruntergeladen.');
+  else showToast('JSON-Export fehlgeschlagen.', 'error');
 }
 
-export function openMoreMenuSheet({ activeTab, counts, onNavigate, onOpenBackup, onOpenQr }) {
-  const items = [
-    { id: 'setup', hash: '#setup', label: 'Reifen & Setup', desc: counts.activeWheelLabel, iconName: 'wheel' },
-    { id: 'belege', hash: '#belege', label: 'Belege-Tresor', desc: `${counts.docs} Belege & Gutachten`, iconName: 'folder' },
-    { id: 'studio', hash: '#studio', label: 'KI-Umbau-Studio', desc: `${counts.presets} Vorlagen · Prompt-Baukasten`, iconName: 'sparkles' },
-  ];
+export function triggerCsvExport() {
+  const ok = downloadTextFile(`meine-garage-wartung-${todayISO()}.csv`, exportCsv(), 'text/csv;charset=utf-8');
+  if (ok) showToast('CSV-Export heruntergeladen.');
+  else showToast('CSV-Export fehlgeschlagen.', 'error');
+}
 
+export function openVehicleModal() {
+  const v = getState().vehicle;
   openModal({
-    title: 'Weitere Module',
-    subtitle: 'Offline gespeichert · 0 € laufende Kosten',
+    title: 'Fahrzeugdaten',
+    subtitle: 'Alle Felder sind optional und bleiben lokal gespeichert',
     bodyHtml: `
-      <div class="stack-sm">
-        ${items.map((it) => `
-          <button type="button" class="card-interactive ${activeTab === it.id ? 'is-active-nav' : ''}" data-more-nav="${it.hash}">
-            <div class="row-center" style="gap:12px;min-width:0">
-              <div class="status-icon-box neutral-icon">
-                ${icon(it.iconName, 'icon-md')}
-              </div>
-              <div class="stack-sm" style="gap:2px;min-width:0;text-align:left">
-                <span class="title-md">${escapeHtml(it.label)}</span>
-                <span class="body-sm text-muted">${escapeHtml(it.desc)}</span>
-              </div>
-            </div>
-            <span class="text-primary">${icon('chevronRight', 'icon-md')}</span>
-          </button>
-        `).join('')}
-
-        <button type="button" class="card-interactive" id="more-qr-btn">
-          <div class="row-center" style="gap:12px;min-width:0">
-            <div class="status-icon-box neutral-icon">
-              ${icon('qrCode', 'icon-md')}
-            </div>
-            <div class="stack-sm" style="gap:2px;min-width:0;text-align:left">
-              <span class="title-md">QR-Code erstellen</span>
-              <span class="body-sm text-muted">Steckbrief, Notfall/TÜV &amp; Teilekiste</span>
-            </div>
+      <form id="veh-form" class="stack-md" novalidate>
+        <div class="field">
+          <label for="v-model" class="label-sm text-muted">Modell</label>
+          <input id="v-model" type="text" class="input" value="${escapeHtml(v.model)}" placeholder="z. B. BMW E46 320Ci Coupé">
+        </div>
+        <div class="field-grid-2">
+          <div class="field">
+            <label for="v-year" class="label-sm text-muted">Baujahr</label>
+            <input id="v-year" type="text" inputmode="numeric" class="input input-mono" value="${escapeHtml(v.year)}" placeholder="z. B. 2005">
           </div>
-          <span class="text-primary">${icon('chevronRight', 'icon-md')}</span>
-        </button>
-
-        <button type="button" class="card-interactive" id="more-backup-btn">
-          <div class="row-center" style="gap:12px;min-width:0">
-            <div class="status-icon-box neutral-icon">
-              ${icon('backup', 'icon-md')}
-            </div>
-            <div class="stack-sm" style="gap:2px;min-width:0;text-align:left">
-              <span class="title-md">Backup &amp; Speicher</span>
-              <span class="body-sm text-muted">${escapeHtml(counts.backupText)}</span>
-            </div>
+          <div class="field">
+            <label for="v-km" class="label-sm text-muted">Aktueller km-Stand</label>
+            <input id="v-km" type="text" inputmode="numeric" class="input input-mono" value="${v.mileageKm > 0 ? escapeHtml(v.mileageKm) : ''}" placeholder="0">
           </div>
-          <span class="text-primary">${icon('chevronRight', 'icon-md')}</span>
-        </button>
-      </div>
+        </div>
+        <div class="field-grid-2">
+          <div class="field">
+            <label for="v-engine" class="label-sm text-muted">Motor</label>
+            <input id="v-engine" type="text" class="input input-mono" value="${escapeHtml(v.engine)}" placeholder="z. B. M54B22">
+          </div>
+          <div class="field">
+            <label for="v-paint" class="label-sm text-muted">Lackcode / Farbe</label>
+            <input id="v-paint" type="text" class="input" value="${escapeHtml(v.paint)}" placeholder="z. B. 354 Titansilber">
+          </div>
+        </div>
+        <div class="field-grid-2">
+          <div class="field">
+            <label for="v-plate" class="label-sm text-muted">Kennzeichen (optional)</label>
+            <input id="v-plate" type="text" class="input input-mono" value="${escapeHtml(v.plate)}" placeholder="–">
+          </div>
+          <div class="field">
+            <label for="v-hsn" class="label-sm text-muted">HSN / TSN (optional)</label>
+            <input id="v-hsn" type="text" class="input input-mono" value="${escapeHtml(v.hsnTsn)}" placeholder="–">
+          </div>
+        </div>
+        <div class="field">
+          <label for="v-vin" class="label-sm text-muted">FIN (optional)</label>
+          <input id="v-vin" type="text" class="input input-mono" value="${escapeHtml(v.vin)}" placeholder="–">
+        </div>
+        <p id="v-err" class="form-error" hidden></p>
+      </form>
     `,
-    footerHtml: `<button type="button" class="btn btn-secondary btn-sm" data-modal-close>Schließen</button>`,
+    footerHtml: `
+      <button type="button" class="btn btn-secondary btn-sm" data-modal-close>Abbrechen</button>
+      <button type="button" class="btn btn-primary btn-sm" id="v-save-btn">${icon('save', 'icon-sm')}<span>Speichern</span></button>
+    `,
     onMount(dialog) {
-      dialog.querySelectorAll('[data-more-nav]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const target = btn.dataset.moreNav;
-          closeModal();
-          onNavigate(target);
+      const submit = () => {
+        const kmRaw = dialog.querySelector('#v-km').value.trim();
+        const km = kmRaw ? parseKmInput(kmRaw) : 0;
+        const err = dialog.querySelector('#v-err');
+        if (!Number.isFinite(km) || km < 0 || km > 9999999) {
+          err.textContent = 'Bitte einen gültigen Kilometerstand eingeben.';
+          err.hidden = false;
+          return;
+        }
+        updateState((s) => {
+          s.vehicle = {
+            model: dialog.querySelector('#v-model').value.trim(),
+            year: dialog.querySelector('#v-year').value.trim(),
+            engine: dialog.querySelector('#v-engine').value.trim(),
+            mileageKm: km,
+            paint: dialog.querySelector('#v-paint').value.trim(),
+            plate: dialog.querySelector('#v-plate').value.trim(),
+            hsnTsn: dialog.querySelector('#v-hsn').value.trim(),
+            vin: dialog.querySelector('#v-vin').value.trim(),
+          };
         });
-      });
-      dialog.querySelector('#more-qr-btn')?.addEventListener('click', () => {
         closeModal();
-        if (typeof onOpenQr === 'function') onOpenQr();
-      });
-      dialog.querySelector('#more-backup-btn')?.addEventListener('click', () => {
-        closeModal();
-        onOpenBackup();
+        showToast('Fahrzeugdaten gespeichert.');
+      };
+      dialog.querySelector('#v-save-btn').addEventListener('click', submit);
+      dialog.querySelector('#veh-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        submit();
       });
     },
   });
 }
 
-export async function openBackupModal(onDataChanged) {
-  const usage = await getStorageUsage();
+export function openMaintenanceEntryModal({ entry = null, prefill = null, onSaved } = {}) {
   const state = getState();
-  const totalCost = state.logbookEntries.reduce((sum, e) => sum + (Number(e.cost) || 0), 0);
-  const lastBackupText = state.lastBackupAt
-    ? formatDateDE(state.lastBackupAt.slice(0, 10))
-    : 'Noch nie';
+  const isEdit = Boolean(entry);
+  const src = entry || prefill || {};
+  const initKm = src.km != null
+    ? src.km
+    : (state.vehicle.mileageKm > 0 ? state.vehicle.mileageKm : '');
+  const initCost = src.cost != null ? Number(src.cost).toFixed(2).replace('.', ',') : '';
+  const selectedIntervalId = src.intervalId || '';
 
   openModal({
-    title: 'Backup & Speicher',
-    subtitle: `Schema v${state.schemaVersion} · lokal im Browser gespeichert`,
+    title: isEdit ? 'Eintrag bearbeiten' : 'Wartung / Arbeit eintragen',
+    subtitle: selectedIntervalId ? 'Aktualisiert automatisch die verknüpfte Ampel' : 'Wird im Wartungs-Log & Scheckheft gespeichert',
     bodyHtml: `
-      <div class="card-sub stack-sm">
+      <form id="maint-entry-form" class="stack-md" novalidate>
+        <div class="field-grid-2">
+          <div class="field">
+            <label for="me-date" class="label-sm text-muted">Datum</label>
+            <input id="me-date" type="date" class="input input-mono" value="${escapeHtml(src.date || todayISO())}" required>
+          </div>
+          <div class="field">
+            <label for="me-km" class="label-sm text-muted">Kilometerstand</label>
+            <input id="me-km" type="text" inputmode="numeric" class="input input-mono" value="${escapeHtml(initKm)}" placeholder="z. B. 180000">
+          </div>
+        </div>
+        <div class="field-grid-2">
+          <div class="field">
+            <label for="me-cat" class="label-sm text-muted">Kategorie</label>
+            <select id="me-cat" class="select">
+              <option value="wartung" ${!src.category || src.category === 'wartung' ? 'selected' : ''}>Wartung</option>
+              <option value="reparatur" ${src.category === 'reparatur' ? 'selected' : ''}>Reparatur</option>
+              <option value="umbau" ${src.category === 'umbau' ? 'selected' : ''}>Umbau</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="me-cost" class="label-sm text-muted">Kosten € (optional)</label>
+            <input id="me-cost" type="text" inputmode="decimal" class="input input-mono" value="${escapeHtml(initCost)}" placeholder="0,00">
+          </div>
+        </div>
+        <div class="field">
+          <label for="me-title" class="label-sm text-muted">Titel / Arbeit</label>
+          <input id="me-title" type="text" class="input" value="${escapeHtml(src.title || '')}" placeholder="z. B. Motoröl & Filter gewechselt" required>
+        </div>
+        ${state.intervals.length > 0 ? `
+          <div class="field">
+            <label for="me-interval" class="label-sm text-muted">Intervall verknüpfen (optional)</label>
+            <select id="me-interval" class="select">
+              <option value="">— Kein Intervall verknüpfen —</option>
+              ${state.intervals.map((it) => `
+                <option value="${escapeHtml(it.id)}" ${selectedIntervalId === it.id ? 'selected' : ''}>${escapeHtml(it.title)}</option>
+              `).join('')}
+            </select>
+          </div>
+        ` : ''}
+        <div class="field">
+          <label for="me-note" class="label-sm text-muted">Notiz (optional)</label>
+          <textarea id="me-note" rows="3" class="textarea" placeholder="Teile, Normen, Befund, Werkstatt…">${escapeHtml(src.note || '')}</textarea>
+        </div>
+        <p id="me-err" class="form-error" hidden></p>
+      </form>
+    `,
+    footerHtml: `
+      <button type="button" class="btn btn-secondary btn-sm" data-modal-close>Abbrechen</button>
+      <button type="button" class="btn btn-primary btn-sm" id="me-save-btn">${icon('checkCircle', 'icon-sm')}<span>${isEdit ? 'Aktualisieren' : 'Speichern'}</span></button>
+    `,
+    onMount(dialog) {
+      const errEl = dialog.querySelector('#me-err');
+      const submit = () => {
+        const date = dialog.querySelector('#me-date').value.trim();
+        const kmRaw = dialog.querySelector('#me-km').value.trim();
+        const km = kmRaw ? parseKmInput(kmRaw) : 0;
+        const category = dialog.querySelector('#me-cat').value;
+        const costRaw = dialog.querySelector('#me-cost').value.trim();
+        const title = dialog.querySelector('#me-title').value.trim();
+        const intervalId = dialog.querySelector('#me-interval')?.value || null;
+        const note = dialog.querySelector('#me-note').value.trim();
+
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+          errEl.textContent = 'Bitte ein gültiges Datum wählen.';
+          errEl.hidden = false;
+          return;
+        }
+        if (!Number.isFinite(km) || km < 0 || km > 9999999) {
+          errEl.textContent = 'Bitte einen gültigen Kilometerstand eingeben.';
+          errEl.hidden = false;
+          return;
+        }
+        if (!title) {
+          errEl.textContent = 'Bitte einen Titel angeben.';
+          errEl.hidden = false;
+          return;
+        }
+        let cost = null;
+        if (costRaw) {
+          const parsed = parseGermanNumber(costRaw);
+          if (!Number.isFinite(parsed) || parsed < 0) {
+            errEl.textContent = 'Bitte gültige Kosten eingeben (z. B. 89,50).';
+            errEl.hidden = false;
+            return;
+          }
+          cost = Math.round(parsed * 100) / 100;
+        }
+
+        updateState((s) => {
+          if (isEdit) {
+            const idx = s.logbookEntries.findIndex((e) => e.id === entry.id);
+            if (idx >= 0) {
+              s.logbookEntries[idx] = { ...s.logbookEntries[idx], date, km, category, title, cost, note, intervalId };
+            }
+          } else {
+            s.logbookEntries.push({ id: createId('log'), date, km, category, title, cost, note, intervalId });
+          }
+
+          if (intervalId) {
+            const target = s.intervals.find((it) => it.id === intervalId);
+            if (target) {
+              // Nur auf neueren Stand aktualisieren (oder direkt setzen wenn neu)
+              const newerDate = !target.lastDoneDate || date >= target.lastDoneDate;
+              if (newerDate) target.lastDoneDate = date;
+              if (km > 0 && (target.lastDoneKm === null || km >= target.lastDoneKm)) {
+                target.lastDoneKm = km;
+              }
+            }
+          }
+
+          if (km > s.vehicle.mileageKm) {
+            s.vehicle.mileageKm = km;
+          }
+        });
+
+        closeModal();
+        showToast(intervalId ? 'Eintrag gespeichert & Ampel aktualisiert.' : (isEdit ? 'Eintrag aktualisiert.' : 'Eintrag gespeichert.'));
+        if (typeof onSaved === 'function') onSaved();
+      };
+
+      dialog.querySelector('#me-save-btn').addEventListener('click', submit);
+      dialog.querySelector('#maint-entry-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        submit();
+      });
+    },
+  });
+}
+
+export function openIntervalModal(existing = null) {
+  const isEdit = Boolean(existing);
+  const item = existing || {
+    title: '',
+    category: 'motor',
+    intervalKm: '',
+    intervalMonths: '',
+    kind: 'wechsel',
+    note: '',
+    lastDoneDate: '',
+    lastDoneKm: '',
+  };
+
+  openModal({
+    title: isEdit ? 'Intervall bearbeiten' : 'Eigenes Intervall anlegen',
+    bodyHtml: `
+      <form id="interval-form" class="stack-md" novalidate>
+        <div class="field">
+          <label for="iv-title" class="label-sm text-muted">Bezeichnung</label>
+          <input id="iv-title" type="text" class="input" value="${escapeHtml(item.title)}" placeholder="z. B. Motoröl & Ölfilter" required>
+        </div>
+        <div class="field-grid-2">
+          <div class="field">
+            <label for="iv-cat" class="label-sm text-muted">Kategorie</label>
+            <select id="iv-cat" class="select">
+              ${INTERVAL_CATEGORIES.map((c) => `
+                <option value="${c.id}" ${item.category === c.id ? 'selected' : ''}>${escapeHtml(c.label)}</option>
+              `).join('')}
+            </select>
+          </div>
+          <div class="field">
+            <label for="iv-kind" class="label-sm text-muted">Art</label>
+            <select id="iv-kind" class="select">
+              <option value="wechsel" ${item.kind !== 'kontrolle' ? 'selected' : ''}>Wechsel</option>
+              <option value="kontrolle" ${item.kind === 'kontrolle' ? 'selected' : ''}>Kontrolle</option>
+            </select>
+          </div>
+        </div>
+        <div class="field-grid-2">
+          <div class="field">
+            <label for="iv-km" class="label-sm text-muted">Intervall km (optional)</label>
+            <input id="iv-km" type="text" inputmode="numeric" class="input input-mono" value="${item.intervalKm != null && item.intervalKm !== '' ? escapeHtml(item.intervalKm) : ''}" placeholder="z. B. 15000">
+          </div>
+          <div class="field">
+            <label for="iv-months" class="label-sm text-muted">Intervall Mon. (optional)</label>
+            <input id="iv-months" type="text" inputmode="numeric" class="input input-mono" value="${item.intervalMonths != null && item.intervalMonths !== '' ? escapeHtml(item.intervalMonths) : ''}" placeholder="z. B. 12">
+          </div>
+        </div>
+        <div class="field-grid-2">
+          <div class="field">
+            <label for="iv-last-date" class="label-sm text-muted">Zuletzt (Datum, opt.)</label>
+            <input id="iv-last-date" type="date" class="input input-mono" value="${escapeHtml(item.lastDoneDate || '')}">
+          </div>
+          <div class="field">
+            <label for="iv-last-km" class="label-sm text-muted">Zuletzt (km, opt.)</label>
+            <input id="iv-last-km" type="text" inputmode="numeric" class="input input-mono" value="${item.lastDoneKm != null && item.lastDoneKm !== '' ? escapeHtml(item.lastDoneKm) : ''}" placeholder="leer = offen">
+          </div>
+        </div>
+        <div class="field">
+          <label for="iv-note" class="label-sm text-muted">Hinweis (optional)</label>
+          <input id="iv-note" type="text" class="input" value="${escapeHtml(item.note || '')}" placeholder="z. B. Spezifikation, Prüfpunkt">
+        </div>
+        <p id="iv-err" class="form-error" hidden></p>
+      </form>
+    `,
+    footerHtml: `
+      <button type="button" class="btn btn-secondary btn-sm" data-modal-close>Abbrechen</button>
+      <button type="button" class="btn btn-primary btn-sm" id="iv-save-btn">${icon('save', 'icon-sm')}<span>Speichern</span></button>
+    `,
+    onMount(dialog) {
+      const errEl = dialog.querySelector('#iv-err');
+      const submit = () => {
+        const title = dialog.querySelector('#iv-title').value.trim();
+        if (!title) {
+          errEl.textContent = 'Bitte eine Bezeichnung eingeben.';
+          errEl.hidden = false;
+          return;
+        }
+        const iKmRaw = dialog.querySelector('#iv-km').value.trim();
+        const iMoRaw = dialog.querySelector('#iv-months').value.trim();
+        const lDateRaw = dialog.querySelector('#iv-last-date').value.trim();
+        const lKmRaw = dialog.querySelector('#iv-last-km').value.trim();
+
+        const intervalKm = iKmRaw ? parseKmInput(iKmRaw) : null;
+        const intervalMonths = iMoRaw ? parseKmInput(iMoRaw) : null;
+        const lastDoneDate = /^\d{4}-\d{2}-\d{2}$/.test(lDateRaw) ? lDateRaw : null;
+        const lastDoneKm = lKmRaw ? parseKmInput(lKmRaw) : null;
+
+        if (intervalKm !== null && (!Number.isFinite(intervalKm) || intervalKm < 1)) {
+          errEl.textContent = 'Intervall km muss mindestens 1 sein.';
+          errEl.hidden = false;
+          return;
+        }
+        if (intervalMonths !== null && (!Number.isFinite(intervalMonths) || intervalMonths < 1)) {
+          errEl.textContent = 'Intervall Monate muss mindestens 1 sein.';
+          errEl.hidden = false;
+          return;
+        }
+
+        const payload = {
+          title,
+          category: dialog.querySelector('#iv-cat').value,
+          kind: dialog.querySelector('#iv-kind').value,
+          intervalKm,
+          intervalMonths,
+          lastDoneDate,
+          lastDoneKm: Number.isFinite(lastDoneKm) ? lastDoneKm : null,
+          note: dialog.querySelector('#iv-note').value.trim(),
+        };
+
+        updateState((s) => {
+          if (isEdit) {
+            const idx = s.intervals.findIndex((i) => i.id === existing.id);
+            if (idx >= 0) s.intervals[idx] = { ...s.intervals[idx], ...payload };
+          } else {
+            s.intervals.push({ id: createId('iv'), templateKey: null, ...payload });
+          }
+        });
+        closeModal();
+        showToast(isEdit ? 'Intervall aktualisiert.' : 'Intervall angelegt.');
+      };
+      dialog.querySelector('#iv-save-btn').addEventListener('click', submit);
+      dialog.querySelector('#interval-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        submit();
+      });
+    },
+  });
+}
+
+export function openSettingsModal() {
+  const s = getState();
+  openModal({
+    title: 'Einstellungen & Daten',
+    subtitle: `Schema v${s.schemaVersion} · 100 % lokal im Browser`,
+    bodyHtml: `
+      <div class="card-sub stack-xs">
         <div class="row-between">
-          <span class="body-sm text-muted">Fahrzeug</span>
-          <span class="mono-sm">${escapeHtml(state.vehicle.engineCode)} · ${formatKm(state.vehicle.mileageKm)}</span>
+          <span class="body-sm text-muted">Intervalle</span>
+          <span class="mono-sm">${s.intervals.length}</span>
         </div>
         <div class="row-between">
-          <span class="body-sm text-muted">Letztes Backup</span>
-          <span class="mono-sm">${escapeHtml(lastBackupText)}</span>
+          <span class="body-sm text-muted">Tutorials</span>
+          <span class="mono-sm">${s.tutorials.length}</span>
         </div>
         <div class="row-between">
-          <span class="body-sm text-muted">Scheckheft-Einträge</span>
-          <span class="mono-sm">${state.logbookEntries.length} (${formatEuro(totalCost)})</span>
-        </div>
-        <div class="row-between">
-          <span class="body-sm text-muted">Tankstopps / Fixkosten</span>
-          <span class="mono-sm">${(state.fuelEntries || []).length} / ${(state.fixedCosts || []).length}</span>
-        </div>
-        <div class="row-between">
-          <span class="body-sm text-muted">Presets / Belege</span>
-          <span class="mono-sm">${state.modPresets.length} / ${(state.documents || []).length}</span>
-        </div>
-        <div class="row-between">
-          <span class="body-sm text-muted">Bildspeicher (IndexedDB)</span>
-          <span class="mono-sm">${usage.count} Bilder · ${formatBytes(usage.totalBytes)}</span>
+          <span class="body-sm text-muted">Wartungen / Einträge</span>
+          <span class="mono-sm">${s.logbookEntries.length}</span>
         </div>
       </div>
-
-      <p class="body-sm text-muted">
-        Das JSON-Backup sichert Fahrzeug, Wartungen, Scheckheft, Tank-Log, Fixkosten, Reifen-Setups, Spickzettel, Presets und Beleg-Metadaten. Komprimierte Bilder liegen separat in IndexedDB.
-      </p>
 
       <div class="stack-sm">
-        <button type="button" class="btn btn-primary btn-full" id="backup-export-btn">
+        <button type="button" class="btn btn-secondary btn-full" id="set-veh-btn">
+          ${icon('car', 'icon-sm')}<span>Fahrzeugdaten bearbeiten</span>
+        </button>
+        <button type="button" class="btn btn-primary btn-full" id="set-json-exp">
           ${icon('backup', 'icon-sm')}<span>JSON-Backup exportieren</span>
         </button>
-
-        <label class="btn btn-secondary btn-full" for="backup-import-input">
+        <label class="btn btn-secondary btn-full" for="set-json-imp">
           ${icon('upload', 'icon-sm')}<span>JSON-Backup importieren</span>
         </label>
-        <input id="backup-import-input" type="file" accept="application/json,.json" hidden>
-
-        <button type="button" class="btn btn-danger btn-full btn-sm" id="backup-reset-btn">
-          ${icon('reset', 'icon-sm')}<span>Auf Standarddaten zurücksetzen</span>
+        <input id="set-json-imp" type="file" accept="application/json,.json" hidden>
+        <button type="button" class="btn btn-secondary btn-full" id="set-csv-exp">
+          ${icon('download', 'icon-sm')}<span>CSV-Export (Excel / Werkstatt)</span>
         </button>
       </div>
-      <p id="backup-error" class="form-error" hidden></p>
+
+      <div style="border-top:1px solid var(--outline-variant);padding-top:12px">
+        <button type="button" class="btn btn-danger btn-full" id="set-reset-btn">
+          ${icon('reset', 'icon-sm')}<span>Alle Daten zurücksetzen (Werkseinstellung)</span>
+        </button>
+      </div>
+      <p id="set-err" class="form-error" hidden></p>
     `,
     footerHtml: `<button type="button" class="btn btn-secondary btn-sm" data-modal-close>Schließen</button>`,
     onMount(dialog) {
-      const errEl = dialog.querySelector('#backup-error');
-
-      dialog.querySelector('#backup-export-btn').addEventListener('click', () => {
-        const res = triggerJsonBackupDownload();
-        if (!res.ok) {
-          errEl.textContent = res.error;
-          errEl.hidden = false;
-        } else {
-          closeModal();
-          if (typeof onDataChanged === 'function') onDataChanged();
-        }
+      const errEl = dialog.querySelector('#set-err');
+      dialog.querySelector('#set-veh-btn').addEventListener('click', () => {
+        closeModal();
+        openVehicleModal();
       });
-
-      dialog.querySelector('#backup-import-input').addEventListener('change', async (e) => {
+      dialog.querySelector('#set-json-exp').addEventListener('click', triggerJsonBackupExport);
+      dialog.querySelector('#set-csv-exp').addEventListener('click', triggerCsvExport);
+      dialog.querySelector('#set-json-imp').addEventListener('change', async (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
         try {
           const text = await file.text();
-          const result = importBackupJson(text);
-          if (!result.ok) {
-            errEl.textContent = result.error;
+          const res = importBackupJson(text);
+          if (!res.ok) {
+            errEl.textContent = res.error;
             errEl.hidden = false;
-            showToast(result.error, 'error', 4200);
+            showToast(res.error, 'error', 4000);
             return;
           }
-          await cleanupOrphanedImages(getReferencedImageIds(result.state));
           closeModal();
-          showToast('Backup erfolgreich importiert.');
-          if (typeof onDataChanged === 'function') onDataChanged();
+          showToast(res.migratedFromV1 ? 'Altes Backup (v1) erfolgreich importiert.' : 'JSON-Backup importiert.');
         } catch {
-          errEl.textContent = 'Die ausgewählte Datei konnte nicht gelesen werden.';
+          errEl.textContent = 'Datei konnte nicht gelesen werden.';
           errEl.hidden = false;
         } finally {
           e.target.value = '';
         }
       });
-
-      dialog.querySelector('#backup-reset-btn').addEventListener('click', () => {
+      dialog.querySelector('#set-reset-btn').addEventListener('click', () => {
         openConfirmModal({
-          title: 'Standarddaten laden?',
-          message: 'Alle lokalen Änderungen an Kilometerstand, Wartungen, Scheckheft, Tank-Log, Setup, Belegen und Presets werden auf den Ausgangszustand (BMW E46 320Ci) zurückgesetzt.',
-          confirmLabel: 'Zurücksetzen',
+          title: 'Alle Daten zurücksetzen?',
+          message: 'Fahrzeugdaten, Intervalle, Tutorials und Wartungen werden unwiderruflich auf den komplett leeren Ausgangszustand zurückgesetzt.',
+          confirmLabel: 'Komplett leeren',
           danger: true,
-          onConfirm: async () => {
-            resetToDefaults();
-            await cleanupOrphanedImages(getReferencedImageIds());
-            showToast('Standarddaten wiederhergestellt.');
-            if (typeof onDataChanged === 'function') onDataChanged();
+          onConfirm() {
+            resetAllData();
+            showToast('App auf Werkseinstellung zurückgesetzt.');
           },
         });
       });

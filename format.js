@@ -50,8 +50,16 @@ export function todayISO() {
 export function parseGermanNumber(raw) {
   if (typeof raw === 'number') return Number.isFinite(raw) ? raw : NaN;
   if (typeof raw !== 'string') return NaN;
-  const cleaned = raw.trim().replace(/\s+/g, '').replace(/\./g, '').replace(',', '.');
-  if (!cleaned) return NaN;
+  const compact = raw.trim().replace(/\s+/g, '');
+  if (!compact) return NaN;
+  let cleaned;
+  if (compact.includes(',')) {
+    cleaned = compact.replace(/\./g, '').replace(',', '.');
+  } else if (/^-?\d+\.\d{1,2}$/.test(compact)) {
+    cleaned = compact;
+  } else {
+    cleaned = compact.replace(/\./g, '');
+  }
   const num = Number(cleaned);
   return Number.isFinite(num) ? num : NaN;
 }

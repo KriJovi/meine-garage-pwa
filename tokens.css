@@ -72,6 +72,10 @@
   --status-due-container: rgba(248, 113, 113, 0.12);
   --on-status-due-container: #FCB0B0;
 
+  --status-open: #7C8596;
+  --status-open-container: rgba(124, 133, 150, 0.14);
+  --on-status-open-container: #B9C1CF;
+
   /* Fonts */
   --font-display: "Hubot Sans", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --font-body: "Commissioner", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;

@@ -1,7 +1,7 @@
 {
   "name": "Meine Garage",
   "short_name": "Meine Garage",
-  "description": "Persönliche Fahrzeugwartung, Drehmomente, Teilelisten, KI-Umbau-Studio und Scheckheft.",
+  "description": "Persönliche E46-Übersicht für Intervalle, eigene Tutorials, Wartung und Scheckheft.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
