@@ -1,6 +1,6 @@
 import { icon } from './icons.js';
-import { escapeHtml, formatBytes, formatKm, formatEuro, parseGermanNumber, parseKmInput, todayISO } from './format.js';
-import { exportBackupJson, importBackupJson, resetToDefaults, getState, getReferencedImageIds } from './store.js';
+import { escapeHtml, formatBytes, formatDateDE, formatKm, formatEuro, parseGermanNumber, parseKmInput, todayISO } from './format.js';
+import { exportBackupJson, importBackupJson, markBackupExported, resetToDefaults, getState, getReferencedImageIds } from './store.js';
 import { cleanupOrphanedImages, getStorageUsage } from './imageDb.js';
 
 let activeModalClose = null;
@@ -270,10 +270,140 @@ export function openLogEntryModal({ entry = null, currentKm = 180000, onSubmit }
   });
 }
 
+export function triggerJsonBackupDownload() {
+  try {
+    const json = exportBackupJson();
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `meine-garage-backup-${todayISO()}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    markBackupExported();
+    showToast('JSON-Backup wurde heruntergeladen.');
+    return { ok: true };
+  } catch {
+    return { ok: false, error: 'Backup-Datei konnte nicht erstellt werden.' };
+  }
+}
+
+export function openImageLightbox({ src, title = 'Vorschau', subtitle = '', filename = 'beleg.jpg' }) {
+  const root = document.getElementById('modal-root');
+  if (!root) return;
+  let zoomed = false;
+  activeModalClose = null;
+  root.hidden = false;
+  root.innerHTML = `
+    <div class="lightbox-dialog" role="dialog" aria-modal="true" aria-label="${escapeHtml(title)}">
+      <div class="lightbox-bar">
+        <div class="stack-sm" style="gap:2px;min-width:0">
+          <span class="headline-sm" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(title)}</span>
+          ${subtitle ? `<span class="body-sm text-muted">${escapeHtml(subtitle)}</span>` : ''}
+        </div>
+        <div class="row-center" style="flex-shrink:0">
+          <button type="button" class="btn-icon btn-icon-sm" id="lb-zoom-btn" aria-label="Zoom umschalten">
+            ${icon('zoomIn', 'icon-sm')}
+          </button>
+          <a href="${escapeHtml(src)}" download="${escapeHtml(filename)}" class="btn-icon btn-icon-sm" aria-label="Bild herunterladen">
+            ${icon('download', 'icon-sm')}
+          </a>
+          <button type="button" class="btn-icon btn-icon-sm" data-modal-close aria-label="Vorschau schließen">
+            ${icon('close', 'icon-sm')}
+          </button>
+        </div>
+      </div>
+      <div class="lightbox-stage" id="lb-stage">
+        <img src="${escapeHtml(src)}" alt="${escapeHtml(title)}" class="lightbox-img" id="lb-img">
+      </div>
+    </div>
+  `;
+
+  root.onclick = (e) => {
+    if (e.target === root) closeModal();
+  };
+  root.querySelectorAll('[data-modal-close]').forEach((btn) => {
+    btn.addEventListener('click', closeModal);
+  });
+  const img = root.querySelector('#lb-img');
+  const stage = root.querySelector('#lb-stage');
+  const toggleZoom = () => {
+    zoomed = !zoomed;
+    img.classList.toggle('is-zoomed', zoomed);
+    stage.classList.toggle('is-zoomed', zoomed);
+  };
+  root.querySelector('#lb-zoom-btn')?.addEventListener('click', toggleZoom);
+  img?.addEventListener('click', toggleZoom);
+  document.addEventListener('keydown', onModalKeyDown);
+}
+
+export function openMoreMenuSheet({ activeTab, counts, onNavigate, onOpenBackup }) {
+  const items = [
+    { id: 'setup', hash: '#setup', label: 'Reifen & Setup', desc: counts.activeWheelLabel, iconName: 'wheel' },
+    { id: 'belege', hash: '#belege', label: 'Belege-Tresor', desc: `${counts.docs} Belege & Gutachten`, iconName: 'folder' },
+    { id: 'studio', hash: '#studio', label: 'KI-Umbau-Studio', desc: `${counts.presets} Presets · Gemini Workflow`, iconName: 'sparkles' },
+  ];
+
+  openModal({
+    title: 'Weitere Module',
+    subtitle: 'Offline gespeichert · 0 € laufende Kosten',
+    bodyHtml: `
+      <div class="stack-sm">
+        ${items.map((it) => `
+          <button type="button" class="card-interactive ${activeTab === it.id ? 'is-active-nav' : ''}" data-more-nav="${it.hash}">
+            <div class="row-center" style="gap:12px;min-width:0">
+              <div class="status-icon-box" style="background:var(--secondary-container);color:var(--on-secondary-container)">
+                ${icon(it.iconName, 'icon-md')}
+              </div>
+              <div class="stack-sm" style="gap:2px;min-width:0;text-align:left">
+                <span class="title-md">${escapeHtml(it.label)}</span>
+                <span class="body-sm text-muted">${escapeHtml(it.desc)}</span>
+              </div>
+            </div>
+            <span class="text-primary">${icon('chevronRight', 'icon-md')}</span>
+          </button>
+        `).join('')}
+
+        <button type="button" class="card-interactive" id="more-backup-btn">
+          <div class="row-center" style="gap:12px;min-width:0">
+            <div class="status-icon-box" style="background:var(--surface-container-high);color:var(--primary)">
+              ${icon('backup', 'icon-md')}
+            </div>
+            <div class="stack-sm" style="gap:2px;min-width:0;text-align:left">
+              <span class="title-md">Backup &amp; Speicher</span>
+              <span class="body-sm text-muted">${escapeHtml(counts.backupText)}</span>
+            </div>
+          </div>
+          <span class="text-primary">${icon('chevronRight', 'icon-md')}</span>
+        </button>
+      </div>
+    `,
+    footerHtml: `<button type="button" class="btn btn-secondary btn-sm" data-modal-close>Schließen</button>`,
+    onMount(dialog) {
+      dialog.querySelectorAll('[data-more-nav]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = btn.dataset.moreNav;
+          closeModal();
+          onNavigate(target);
+        });
+      });
+      dialog.querySelector('#more-backup-btn')?.addEventListener('click', () => {
+        closeModal();
+        onOpenBackup();
+      });
+    },
+  });
+}
+
 export async function openBackupModal(onDataChanged) {
   const usage = await getStorageUsage();
   const state = getState();
   const totalCost = state.logbookEntries.reduce((sum, e) => sum + (Number(e.cost) || 0), 0);
+  const lastBackupText = state.lastBackupAt
+    ? formatDateDE(state.lastBackupAt.slice(0, 10))
+    : 'Noch nie';
 
   openModal({
     title: 'Backup & Speicher',
@@ -285,12 +415,20 @@ export async function openBackupModal(onDataChanged) {
           <span class="mono-sm">${escapeHtml(state.vehicle.engineCode)} · ${formatKm(state.vehicle.mileageKm)}</span>
         </div>
         <div class="row-between">
+          <span class="body-sm text-muted">Letztes Backup</span>
+          <span class="mono-sm">${escapeHtml(lastBackupText)}</span>
+        </div>
+        <div class="row-between">
           <span class="body-sm text-muted">Scheckheft-Einträge</span>
           <span class="mono-sm">${state.logbookEntries.length} (${formatEuro(totalCost)})</span>
         </div>
         <div class="row-between">
-          <span class="body-sm text-muted">Presets (KI-Studio)</span>
-          <span class="mono-sm">${state.modPresets.length}</span>
+          <span class="body-sm text-muted">Tankstopps / Fixkosten</span>
+          <span class="mono-sm">${(state.fuelEntries || []).length} / ${(state.fixedCosts || []).length}</span>
+        </div>
+        <div class="row-between">
+          <span class="body-sm text-muted">Presets / Belege</span>
+          <span class="mono-sm">${state.modPresets.length} / ${(state.documents || []).length}</span>
         </div>
         <div class="row-between">
           <span class="body-sm text-muted">Bildspeicher (IndexedDB)</span>
@@ -299,7 +437,7 @@ export async function openBackupModal(onDataChanged) {
       </div>
 
       <p class="body-sm text-muted">
-        Das JSON-Backup sichert Fahrzeugdaten, Wartungsintervalle, Scheckheft und Presets. Komprimierte Bilder liegen separat in IndexedDB.
+        Das JSON-Backup sichert Fahrzeug, Wartungen, Scheckheft, Tank-Log, Fixkosten, Reifen-Setups, Spickzettel, Presets und Beleg-Metadaten. Komprimierte Bilder liegen separat in IndexedDB.
       </p>
 
       <div class="stack-sm">
@@ -323,21 +461,13 @@ export async function openBackupModal(onDataChanged) {
       const errEl = dialog.querySelector('#backup-error');
 
       dialog.querySelector('#backup-export-btn').addEventListener('click', () => {
-        try {
-          const json = exportBackupJson();
-          const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `meine-garage-backup-${todayISO()}.json`;
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-          showToast('JSON-Backup wurde heruntergeladen.');
-        } catch {
-          errEl.textContent = 'Backup-Datei konnte nicht erstellt werden.';
+        const res = triggerJsonBackupDownload();
+        if (!res.ok) {
+          errEl.textContent = res.error;
           errEl.hidden = false;
+        } else {
+          closeModal();
+          if (typeof onDataChanged === 'function') onDataChanged();
         }
       });
 
@@ -368,7 +498,7 @@ export async function openBackupModal(onDataChanged) {
       dialog.querySelector('#backup-reset-btn').addEventListener('click', () => {
         openConfirmModal({
           title: 'Standarddaten laden?',
-          message: 'Alle lokalen Änderungen an Kilometerstand, Wartungen, Scheckheft und Presets werden auf den Ausgangszustand (BMW E46 320Ci) zurückgesetzt.',
+          message: 'Alle lokalen Änderungen an Kilometerstand, Wartungen, Scheckheft, Tank-Log, Setup, Belegen und Presets werden auf den Ausgangszustand (BMW E46 320Ci) zurückgesetzt.',
           confirmLabel: 'Zurücksetzen',
           danger: true,
           onConfirm: async () => {

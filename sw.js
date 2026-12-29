@@ -1,4 +1,4 @@
-const CACHE_NAME = 'meine-garage-shell-v2';
+const CACHE_NAME = 'meine-garage-shell-v3';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -13,11 +13,15 @@ const STATIC_ASSETS = [
   './imageDb.js',
   './format.js',
   './maintenance.js',
+  './fuelCalc.js',
   './imageCompress.js',
   './clipboard.js',
   './icons.js',
   './dashboardView.js',
   './maintenanceView.js',
+  './fuelView.js',
+  './setupView.js',
+  './vaultView.js',
   './studioView.js',
   './logbookView.js',
   './printSheet.js',

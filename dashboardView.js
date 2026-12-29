@@ -1,11 +1,11 @@
 import { icon } from './icons.js';
-import { escapeHtml, formatKm, parseKmInput } from './format.js';
+import { escapeHtml, formatDateDE, formatKm, parseKmInput } from './format.js';
 import { sortAndEvaluateItems } from './maintenance.js';
 import { copyToClipboard } from './clipboard.js';
 import { compressImageFile } from './imageCompress.js';
 import { getImageUrl, putImage, cleanupOrphanedImages } from './imageDb.js';
-import { getReferencedImageIds, updateState } from './store.js';
-import { showToast } from './uiOverlays.js';
+import { getReferencedImageIds, isBackupReminderDue, updateState } from './store.js';
+import { showToast, triggerJsonBackupDownload } from './uiOverlays.js';
 
 const DEFAULT_HERO_SRC = './e46-hero.jpg';
 
@@ -45,8 +45,50 @@ export function renderDashboardView(main, state, { navigate, openBackup }) {
       ? (await getImageUrl(vehicle.heroImageId)) || DEFAULT_HERO_SRC
       : DEFAULT_HERO_SRC;
 
+    const backupDue = isBackupReminderDue(state.lastBackupAt);
+    const urgentMaintId = evaluated[0]?.item?.id || 'oelwechsel';
+    const activeSeason = state.wheelSetups?.active === 'winter' ? 'Winter' : 'Sommer';
+    const activeSetup = state.wheelSetups?.[state.wheelSetups?.active || 'sommer'];
+    const docsCount = (state.documents || []).length;
+    const presetCount = (state.modPresets || []).length;
+    const lastBackupLabel = state.lastBackupAt
+      ? `Letztes Backup: ${formatDateDE(state.lastBackupAt.slice(0, 10))}`
+      : 'Noch kein JSON-Backup exportiert';
+
     main.innerHTML = `
       <div class="stack-lg view-enter">
+        ${backupDue ? `
+          <aside class="backup-banner" role="status" aria-label="Backup-Erinnerung">
+            <div class="row-center" style="align-items:flex-start;gap:10px">
+              <span class="text-tertiary" style="margin-top:2px">${icon('alert', 'icon-sm')}</span>
+              <div class="stack-sm" style="gap:2px;flex:1">
+                <span class="label-md">${escapeHtml(lastBackupLabel)}</span>
+                <span class="body-sm text-muted">Empfehlung: alle 30 Tage ein lokales JSON-Backup sichern.</span>
+              </div>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm btn-full" id="dash-backup-now-btn">
+              ${icon('backup', 'icon-sm')}
+              <span>Backup jetzt exportieren</span>
+            </button>
+          </aside>
+        ` : ''}
+
+        <!-- Schnell-Aktionen -->
+        <section class="quick-actions-grid" aria-label="Schnell-Aktionen">
+          <button type="button" class="quick-action-btn" data-quick-nav="#tank/neu">
+            ${icon('fuel', 'icon-md')}
+            <span>+ Tankstopp</span>
+          </button>
+          <button type="button" class="quick-action-btn" data-quick-nav="#belege/neu">
+            ${icon('folder', 'icon-md')}
+            <span>+ Beleg</span>
+          </button>
+          <button type="button" class="quick-action-btn" data-quick-nav="#wartung/${escapeHtml(urgentMaintId)}">
+            ${icon('build', 'icon-md')}
+            <span>+ Wartung</span>
+          </button>
+        </section>
+
         <!-- Fahrzeugkarte -->
         <section class="section" aria-labelledby="vehicle-card-title">
           <article class="card">
@@ -132,6 +174,25 @@ export function renderDashboardView(main, state, { navigate, openBackup }) {
           </article>
         </section>
 
+        <!-- Werkstatt-Module Schnellzugriff -->
+        <section class="modules-grid" aria-label="Weitere Module">
+          <button type="button" class="module-tile" data-quick-nav="#setup">
+            <span class="text-primary">${icon('wheel', 'icon-md')}</span>
+            <span class="label-md">Setup</span>
+            <span class="body-sm text-outline">${activeSeason}${activeSetup && !activeSetup.retorqueDone ? ' · !' : ''}</span>
+          </button>
+          <button type="button" class="module-tile" data-quick-nav="#belege">
+            <span class="text-primary">${icon('folder', 'icon-md')}</span>
+            <span class="label-md">Belege</span>
+            <span class="body-sm text-outline">${docsCount} ${docsCount === 1 ? 'Datei' : 'Dateien'}</span>
+          </button>
+          <button type="button" class="module-tile" data-quick-nav="#studio">
+            <span class="text-primary">${icon('sparkles', 'icon-md')}</span>
+            <span class="label-md">KI-Studio</span>
+            <span class="body-sm text-outline">${presetCount} ${presetCount === 1 ? 'Preset' : 'Presets'}</span>
+          </button>
+        </section>
+
         <!-- Live Wartungs-Ampel -->
         <section class="section" aria-labelledby="ampel-heading">
           <div class="section-header">
@@ -190,6 +251,19 @@ export function renderDashboardView(main, state, { navigate, openBackup }) {
     if (hdrBackup) {
       hdrBackup.onclick = () => openBackup();
     }
+
+    // Bind Backup Reminder button
+    main.querySelector('#dash-backup-now-btn')?.addEventListener('click', () => {
+      const res = triggerJsonBackupDownload();
+      if (!res.ok) showToast(res.error, 'error', 4000);
+    });
+
+    // Bind Quick Actions & Module Tiles
+    main.querySelectorAll('[data-quick-nav]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        navigate(btn.dataset.quickNav);
+      });
+    });
 
     // Bind Hero image upload
     const heroInput = main.querySelector('#dash-hero-upload');

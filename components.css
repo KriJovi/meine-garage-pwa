@@ -1155,6 +1155,359 @@
 }
 
 /* ============================================================
+   V2: 5-Tab Bottom Nav & More Sheet
+   ============================================================ */
+.bottom-nav-5 {
+  grid-template-columns: repeat(5, 1fr);
+}
+
+.nav-link-btn {
+  width: 100%;
+}
+
+.card-interactive.is-active-nav {
+  border-color: var(--primary);
+  background-color: var(--surface-container-high);
+}
+
+/* ============================================================
+   V2: Dashboard Backup Reminder, Quick Actions & Module Tiles
+   ============================================================ */
+.backup-banner {
+  background-color: var(--surface-container);
+  border: 1px solid rgba(255, 183, 120, 0.45);
+  border-radius: var(--radius-lg);
+  padding: var(--gutter-md) var(--gutter-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gutter-sm);
+}
+
+.quick-actions-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--gutter-sm);
+}
+
+.quick-action-btn {
+  background-color: var(--surface-container);
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--radius-md);
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: var(--on-surface);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 14px;
+  transition: background-color var(--duration-state) var(--ease-state),
+    border-color var(--duration-state) var(--ease-state);
+}
+
+.quick-action-btn:hover {
+  background-color: var(--surface-container-high);
+  border-color: var(--primary);
+}
+
+.quick-action-btn .icon {
+  color: var(--primary);
+}
+
+.modules-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--gutter-sm);
+}
+
+.module-tile {
+  background-color: var(--surface-container);
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--radius-md);
+  padding: 12px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  text-align: left;
+  transition: background-color var(--duration-state) var(--ease-state),
+    border-color var(--duration-state) var(--ease-state);
+}
+
+.module-tile:hover {
+  background-color: var(--surface-container-high);
+  border-color: var(--outline);
+}
+
+/* ============================================================
+   V2: Fuel & Costs (#tank)
+   ============================================================ */
+.kpi-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gutter-sm);
+}
+
+.seg-mini {
+  display: inline-flex;
+  background-color: var(--surface-container-lowest);
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--radius-sm);
+  padding: 2px;
+  gap: 2px;
+}
+
+.seg-mini-btn {
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--on-surface-variant);
+  transition: background-color var(--duration-state) var(--ease-state),
+    color var(--duration-state) var(--ease-state);
+}
+
+.seg-mini-btn[aria-pressed="true"] {
+  background-color: var(--primary);
+  color: var(--on-primary);
+}
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gutter-md);
+  background-color: var(--surface-container-low);
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  cursor: pointer;
+}
+
+.chart-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.chart-empty {
+  padding: var(--gutter-lg);
+  text-align: center;
+  background-color: var(--surface-container-low);
+  border: 1px dashed var(--outline-variant);
+  border-radius: var(--radius-md);
+}
+
+.breakdown-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.progress-track {
+  width: 100%;
+  height: 8px;
+  background-color: var(--surface-container-lowest);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+  border: 1px solid rgba(66, 71, 83, 0.45);
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: var(--radius-full);
+  transition: width var(--duration-enter) var(--ease-state);
+}
+
+/* ============================================================
+   V2: Wheels, Tires & Spec Sheet (#setup)
+   ============================================================ */
+.season-switch {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--gutter-sm);
+  background-color: var(--surface-container-low);
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--radius-md);
+  padding: 4px;
+}
+
+.season-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--on-surface-variant);
+  transition: background-color var(--duration-state) var(--ease-state),
+    color var(--duration-state) var(--ease-state);
+}
+
+.season-tab[aria-pressed="true"] {
+  background-color: var(--surface-container-high);
+  color: var(--on-surface);
+  border: 1px solid var(--outline-variant);
+}
+
+.specs-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gutter-sm);
+}
+
+.tread-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--gutter-sm);
+}
+
+.tread-tile {
+  border-radius: var(--radius-md);
+  padding: 10px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.tread-edit-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.retorque-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gutter-md);
+  padding: var(--gutter-md);
+  border-radius: var(--radius-md);
+  background-color: var(--surface-container-low);
+  border: 1px solid var(--outline-variant);
+  color: var(--on-surface);
+  transition: background-color var(--duration-state) var(--ease-state),
+    border-color var(--duration-state) var(--ease-state);
+}
+
+.retorque-toggle:hover {
+  background-color: var(--surface-container-high);
+}
+
+.retorque-toggle.is-warn {
+  border-color: rgba(251, 191, 36, 0.55);
+}
+
+.spec-list-row {
+  padding: var(--gutter-md) var(--gutter-lg);
+}
+
+.spec-list-row + .spec-list-row {
+  border-top: 1px solid var(--outline-variant);
+}
+
+/* ============================================================
+   V2: Document Vault (#belege) & Lightbox
+   ============================================================ */
+.doc-card {
+  display: flex;
+  gap: var(--gutter-md);
+  padding: var(--gutter-md);
+  background-color: var(--surface-container);
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--radius-lg);
+  align-items: flex-start;
+}
+
+.doc-thumb-btn {
+  width: 78px;
+  height: 98px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  border: 1px solid var(--outline-variant);
+  background-color: var(--surface-container-lowest);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.doc-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.doc-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.lightbox-dialog {
+  width: 100%;
+  max-width: 560px;
+  max-height: calc(100dvh - 32px);
+  background-color: var(--surface-container-lowest);
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.lightbox-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gutter-sm);
+  padding: var(--gutter-md) var(--gutter-lg);
+  background-color: var(--surface-container);
+  border-bottom: 1px solid var(--outline-variant);
+}
+
+.lightbox-stage {
+  flex: 1;
+  overflow: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--gutter-sm);
+  min-height: 240px;
+  max-height: 75dvh;
+}
+
+.lightbox-stage.is-zoomed {
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+
+.lightbox-img {
+  max-width: 100%;
+  max-height: 72dvh;
+  object-fit: contain;
+  cursor: zoom-in;
+  border-radius: var(--radius-xs);
+}
+
+.lightbox-img.is-zoomed {
+  max-width: none;
+  max-height: none;
+  width: 185%;
+  cursor: zoom-out;
+}
+
+/* ============================================================
    Print-only sheet hidden on screen
    ============================================================ */
 .print-sheet {

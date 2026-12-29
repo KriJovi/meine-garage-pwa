@@ -1,11 +1,15 @@
 import { getState, initStore, setStoreErrorHandler, subscribe } from './store.js';
 import { icon } from './icons.js';
+import { formatDateDE } from './format.js';
 import { getDashboardHeader, renderDashboardView } from './dashboardView.js';
 import { getMaintenanceHeader, renderMaintenanceView } from './maintenanceView.js';
 import { getStudioHeader, renderStudioView } from './studioView.js';
 import { getLogbookHeader, renderLogbookView } from './logbookView.js';
+import { getFuelHeader, renderFuelView } from './fuelView.js';
+import { getSetupHeader, renderSetupView } from './setupView.js';
+import { getVaultHeader, renderVaultView } from './vaultView.js';
 import { renderPrintSheet } from './printSheet.js';
-import { openBackupModal, showToast } from './uiOverlays.js';
+import { openBackupModal, openMoreMenuSheet, showToast } from './uiOverlays.js';
 
 const headerEl = document.getElementById('app-header');
 const mainEl = document.getElementById('app-main');
@@ -23,9 +27,12 @@ function parseRoute() {
       return { tab: 'wartung', detail: true, maintId: id };
     }
   }
-  if (hash === 'wartung') {
-    return { tab: 'wartung', detail: false, maintId: lastMaintenanceId };
-  }
+  if (hash === 'wartung') return { tab: 'wartung', detail: false, maintId: lastMaintenanceId };
+  if (hash === 'tank/neu') return { tab: 'tank', openNew: true };
+  if (hash === 'tank') return { tab: 'tank', openNew: false };
+  if (hash === 'setup') return { tab: 'setup', detail: false };
+  if (hash === 'belege/neu') return { tab: 'belege', openNew: true };
+  if (hash === 'belege') return { tab: 'belege', openNew: false };
   if (hash === 'studio') return { tab: 'studio', detail: false };
   if (hash === 'scheckheft') return { tab: 'scheckheft', detail: false };
   return { tab: 'garage', detail: false };
@@ -39,16 +46,17 @@ function navigate(hash) {
   }
 }
 
-function renderBottomNav(activeTab) {
+function renderBottomNav(activeTab, state, openBackup) {
+  const isMoreActive = activeTab === 'setup' || activeTab === 'belege' || activeTab === 'studio';
   const tabs = [
     { id: 'garage', href: '#garage', label: 'Garage', iconName: 'garage' },
     { id: 'wartung', href: `#wartung/${lastMaintenanceId}`, label: 'Wartung', iconName: 'build' },
-    { id: 'studio', href: '#studio', label: 'KI-Studio', iconName: 'sparkles' },
+    { id: 'tank', href: '#tank', label: 'Tanken', iconName: 'fuel' },
     { id: 'scheckheft', href: '#scheckheft', label: 'Scheckheft', iconName: 'book' },
   ];
 
   navEl.innerHTML = `
-    <ul class="bottom-nav-list">
+    <ul class="bottom-nav-list bottom-nav-5">
       ${tabs.map((t) => `
         <li>
           <a href="${t.href}" class="nav-link" ${activeTab === t.id ? 'aria-current="page"' : ''}>
@@ -57,8 +65,33 @@ function renderBottomNav(activeTab) {
           </a>
         </li>
       `).join('')}
+      <li>
+        <button type="button" class="nav-link nav-link-btn" id="nav-more-btn" ${isMoreActive ? 'aria-current="page"' : ''} aria-haspopup="dialog">
+          ${icon('more', 'icon-lg')}
+          <span class="nav-label">Mehr</span>
+        </button>
+      </li>
     </ul>
   `;
+
+  navEl.querySelector('#nav-more-btn')?.addEventListener('click', () => {
+    const activeSeason = state.wheelSetups?.active === 'winter' ? 'Winter' : 'Sommer';
+    const activeRim = state.wheelSetups?.[state.wheelSetups?.active || 'sommer']?.rimModel || '';
+    const backupText = state.lastBackupAt
+      ? `Zuletzt: ${formatDateDE(state.lastBackupAt.slice(0, 10))}`
+      : 'Noch kein Export erstellt';
+    openMoreMenuSheet({
+      activeTab,
+      counts: {
+        activeWheelLabel: `${activeSeason}${activeRim ? ` · ${activeRim}` : ''}`,
+        docs: (state.documents || []).length,
+        presets: (state.modPresets || []).length,
+        backupText,
+      },
+      onNavigate: navigate,
+      onOpenBackup: openBackup,
+    });
+  });
 }
 
 function renderApp() {
@@ -79,18 +112,30 @@ function renderApp() {
     renderMaintenanceView(mainEl, footerEl, state, validItem.id, { navigate });
     mainEl.classList.add('has-sticky-footer');
     navEl.hidden = true;
+  } else if (route.tab === 'tank') {
+    headerEl.innerHTML = getFuelHeader(state);
+    renderFuelView(mainEl, state, { openNew: route.openNew });
+    renderBottomNav('tank', state, openBackup);
+  } else if (route.tab === 'setup') {
+    headerEl.innerHTML = getSetupHeader(state);
+    renderSetupView(mainEl, state);
+    renderBottomNav('setup', state, openBackup);
+  } else if (route.tab === 'belege') {
+    headerEl.innerHTML = getVaultHeader(state);
+    renderVaultView(mainEl, state, { openNew: route.openNew });
+    renderBottomNav('belege', state, openBackup);
   } else if (route.tab === 'studio') {
     headerEl.innerHTML = getStudioHeader(state);
     renderStudioView(mainEl, state);
-    renderBottomNav('studio');
+    renderBottomNav('studio', state, openBackup);
   } else if (route.tab === 'scheckheft') {
     headerEl.innerHTML = getLogbookHeader(state);
     renderLogbookView(mainEl, state);
-    renderBottomNav('scheckheft');
+    renderBottomNav('scheckheft', state, openBackup);
   } else {
     headerEl.innerHTML = getDashboardHeader(state);
     renderDashboardView(mainEl, state, { navigate, openBackup });
-    renderBottomNav('garage');
+    renderBottomNav('garage', state, openBackup);
   }
 
   renderPrintSheet(state);

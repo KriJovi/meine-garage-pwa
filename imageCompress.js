@@ -4,7 +4,7 @@ const JPEG_QUALITY = 0.8;
 /**
  * Komprimiert eine hochgeladene Bilddatei auf max. 1280 px Kantenlänge (JPEG 0.8).
  */
-export async function compressImageFile(file) {
+export async function compressImageFile(file, { maxEdge = MAX_EDGE_PX, quality = JPEG_QUALITY } = {}) {
   if (!file || !file.type || !file.type.startsWith('image/')) {
     throw new Error('Bitte wähle eine gültige Bilddatei (JPG, PNG oder WebP).');
   }
@@ -24,7 +24,7 @@ export async function compressImageFile(file) {
       throw new Error('Ungültige Bildabmessungen.');
     }
 
-    const scale = Math.min(1, MAX_EDGE_PX / Math.max(srcW, srcH));
+    const scale = Math.min(1, maxEdge / Math.max(srcW, srcH));
     const dstW = Math.max(1, Math.round(srcW * scale));
     const dstH = Math.max(1, Math.round(srcH * scale));
 
@@ -48,7 +48,7 @@ export async function compressImageFile(file) {
           else reject(new Error('JPEG-Komprimierung fehlgeschlagen.'));
         },
         'image/jpeg',
-        JPEG_QUALITY,
+        quality,
       );
     });
 

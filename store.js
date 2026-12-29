@@ -28,6 +28,36 @@ function clone(obj) {
   return JSON.parse(JSON.stringify(obj));
 }
 
+const VALID_FUEL_TYPES = new Set(['super95', 'super98', 'ultimate', 'e10']);
+const VALID_DOC_CATEGORIES = new Set(['rechnung', 'abe', 'umbau', 'sonstiges']);
+const VALID_SPEC_GROUPS = new Set(['fluessigkeiten', 'teile', 'drehmomente']);
+const VALID_FIXED_CATEGORIES = new Set(['versicherung', 'steuer', 'sonstiges']);
+
+function normalizeWheelSetup(rawSetup, fallback) {
+  if (!isPlainObject(rawSetup)) return clone(fallback);
+  const tread = isPlainObject(rawSetup.tread) ? rawSetup.tread : {};
+  const numOr = (val, def) => (typeof val === 'number' && Number.isFinite(val) && val >= 0 ? val : def);
+  return {
+    rimModel: typeof rawSetup.rimModel === 'string' ? rawSetup.rimModel : fallback.rimModel,
+    dimension: typeof rawSetup.dimension === 'string' ? rawSetup.dimension : fallback.dimension,
+    tireBrand: typeof rawSetup.tireBrand === 'string' ? rawSetup.tireBrand : fallback.tireBrand,
+    dot: typeof rawSetup.dot === 'string' ? rawSetup.dot : fallback.dot,
+    spacerFrontMm: numOr(rawSetup.spacerFrontMm, fallback.spacerFrontMm),
+    spacerRearMm: numOr(rawSetup.spacerRearMm, fallback.spacerRearMm),
+    tread: {
+      vl: numOr(tread.vl, fallback.tread.vl),
+      vr: numOr(tread.vr, fallback.tread.vr),
+      hl: numOr(tread.hl, fallback.tread.hl),
+      hr: numOr(tread.hr, fallback.tread.hr),
+    },
+    torqueNm: numOr(rawSetup.torqueNm, fallback.torqueNm),
+    lastSwapDate: isValidIsoDate(rawSetup.lastSwapDate) ? rawSetup.lastSwapDate : fallback.lastSwapDate,
+    lastSwapKm: numOr(rawSetup.lastSwapKm, fallback.lastSwapKm),
+    retorqueDone: typeof rawSetup.retorqueDone === 'boolean' ? rawSetup.retorqueDone : fallback.retorqueDone,
+    note: typeof rawSetup.note === 'string' ? rawSetup.note : fallback.note,
+  };
+}
+
 export function validateBackupPayload(raw) {
   if (!isPlainObject(raw)) {
     return { ok: false, error: 'Die JSON-Datei enthält kein gültiges Objekt.' };
@@ -103,6 +133,141 @@ export function validateBackupPayload(raw) {
   }
 
   const defaults = createDefaultState();
+
+  // Backwards-compatible V2 field validation/migration
+  let fuelEntries = defaults.fuelEntries;
+  if (raw.fuelEntries !== undefined) {
+    if (!Array.isArray(raw.fuelEntries)) {
+      return { ok: false, error: 'Bereich „fuelEntries“ muss eine Liste sein.' };
+    }
+    for (const f of raw.fuelEntries) {
+      if (
+        !isPlainObject(f) ||
+        typeof f.id !== 'string' || !f.id.trim() ||
+        !isValidIsoDate(f.date) ||
+        !isValidNumber(f.km, 0) ||
+        !isValidNumber(f.liters, 0.01) ||
+        !isValidNumber(f.totalCost, 0) ||
+        !VALID_FUEL_TYPES.has(f.fuelType) ||
+        typeof f.fullTank !== 'boolean'
+      ) {
+        return { ok: false, error: 'Mindestens ein Tankstopp enthält ungültige Felder.' };
+      }
+    }
+    fuelEntries = raw.fuelEntries.map((f) => ({
+      id: f.id,
+      date: f.date,
+      km: Math.round(f.km),
+      liters: Math.round(f.liters * 100) / 100,
+      totalCost: Math.round(f.totalCost * 100) / 100,
+      pricePerLiter: isValidNumber(f.pricePerLiter, 0)
+        ? Math.round(f.pricePerLiter * 1000) / 1000
+        : Math.round((f.totalCost / f.liters) * 1000) / 1000,
+      fuelType: f.fuelType,
+      fullTank: f.fullTank,
+      note: typeof f.note === 'string' ? f.note : '',
+    }));
+  }
+
+  let fixedCosts = defaults.fixedCosts;
+  if (raw.fixedCosts !== undefined) {
+    if (!Array.isArray(raw.fixedCosts)) {
+      return { ok: false, error: 'Bereich „fixedCosts“ muss eine Liste sein.' };
+    }
+    for (const fc of raw.fixedCosts) {
+      if (
+        !isPlainObject(fc) ||
+        typeof fc.id !== 'string' || !fc.id.trim() ||
+        !isValidIsoDate(fc.date) ||
+        typeof fc.title !== 'string' || !fc.title.trim() ||
+        !isValidNumber(fc.amount, 0)
+      ) {
+        return { ok: false, error: 'Mindestens ein Fixkosten-Eintrag enthält ungültige Felder.' };
+      }
+    }
+    fixedCosts = raw.fixedCosts.map((fc) => ({
+      id: fc.id,
+      date: fc.date,
+      category: VALID_FIXED_CATEGORIES.has(fc.category) ? fc.category : 'sonstiges',
+      title: fc.title,
+      amount: Math.round(fc.amount * 100) / 100,
+      note: typeof fc.note === 'string' ? fc.note : '',
+    }));
+  }
+
+  let wheelSetups = defaults.wheelSetups;
+  if (raw.wheelSetups !== undefined) {
+    if (!isPlainObject(raw.wheelSetups)) {
+      return { ok: false, error: 'Bereich „wheelSetups“ ist ungültig.' };
+    }
+    wheelSetups = {
+      active: raw.wheelSetups.active === 'winter' ? 'winter' : 'sommer',
+      sommer: normalizeWheelSetup(raw.wheelSetups.sommer, defaults.wheelSetups.sommer),
+      winter: normalizeWheelSetup(raw.wheelSetups.winter, defaults.wheelSetups.winter),
+    };
+  }
+
+  let specSheet = defaults.specSheet;
+  if (raw.specSheet !== undefined) {
+    if (!Array.isArray(raw.specSheet)) {
+      return { ok: false, error: 'Bereich „specSheet“ muss eine Liste sein.' };
+    }
+    for (const s of raw.specSheet) {
+      if (
+        !isPlainObject(s) ||
+        typeof s.id !== 'string' || !s.id.trim() ||
+        typeof s.label !== 'string' || !s.label.trim() ||
+        typeof s.value !== 'string'
+      ) {
+        return { ok: false, error: 'Mindestens ein Spickzettel-Eintrag ist ungültig.' };
+      }
+    }
+    specSheet = raw.specSheet.map((s) => ({
+      id: s.id,
+      group: VALID_SPEC_GROUPS.has(s.group) ? s.group : 'fluessigkeiten',
+      label: s.label,
+      value: s.value,
+      partNo: typeof s.partNo === 'string' ? s.partNo : '',
+      note: typeof s.note === 'string' ? s.note : '',
+    }));
+  }
+
+  let documents = defaults.documents;
+  if (raw.documents !== undefined) {
+    if (!Array.isArray(raw.documents)) {
+      return { ok: false, error: 'Bereich „documents“ muss eine Liste sein.' };
+    }
+    for (const doc of raw.documents) {
+      if (
+        !isPlainObject(doc) ||
+        typeof doc.id !== 'string' || !doc.id.trim() ||
+        typeof doc.title !== 'string' || !doc.title.trim() ||
+        !isValidIsoDate(doc.date) ||
+        !VALID_DOC_CATEGORIES.has(doc.category)
+      ) {
+        return { ok: false, error: 'Mindestens ein Beleg/Gutachten enthält ungültige Felder.' };
+      }
+    }
+    documents = raw.documents.map((doc) => ({
+      id: doc.id,
+      title: doc.title,
+      category: doc.category,
+      date: doc.date,
+      amount: typeof doc.amount === 'number' && Number.isFinite(doc.amount) && doc.amount >= 0
+        ? Math.round(doc.amount * 100) / 100
+        : null,
+      note: typeof doc.note === 'string' ? doc.note : '',
+      imageId: typeof doc.imageId === 'string' ? doc.imageId : null,
+      width: typeof doc.width === 'number' ? doc.width : null,
+      height: typeof doc.height === 'number' ? doc.height : null,
+      size: typeof doc.size === 'number' ? doc.size : null,
+    }));
+  }
+
+  const lastBackupAt = typeof raw.lastBackupAt === 'string' && !Number.isNaN(Date.parse(raw.lastBackupAt))
+    ? raw.lastBackupAt
+    : null;
+
   const safeDraft = isPlainObject(raw.studioDraft)
     ? {
         selectedChips: Array.isArray(raw.studioDraft.selectedChips)
@@ -152,6 +317,12 @@ export function validateBackupPayload(raw) {
       afterImageId: typeof p.afterImageId === 'string' ? p.afterImageId : null,
       createdAt: typeof p.createdAt === 'string' ? p.createdAt : new Date().toISOString(),
     })),
+    lastBackupAt,
+    fuelEntries,
+    fixedCosts,
+    wheelSetups,
+    specSheet,
+    documents,
   };
 
   return { ok: true, state: normalized };
@@ -176,6 +347,8 @@ export function initStore() {
       const checked = validateBackupPayload(parsed);
       if (checked.ok) {
         state = checked.state;
+        // Persist migrated V2 fields transparently without losing existing V1 data
+        saveState(false);
         return state;
       }
       reportError(`Gespeicherter Zustand ungültig – Standarddaten geladen (${checked.error})`);
@@ -232,6 +405,19 @@ export function exportBackupJson() {
   return JSON.stringify(getState(), null, 2);
 }
 
+export function markBackupExported(isoTimestamp = new Date().toISOString()) {
+  updateState((s) => {
+    s.lastBackupAt = isoTimestamp;
+  });
+}
+
+export function isBackupReminderDue(lastBackupAt, now = new Date(), maxAgeDays = 30) {
+  if (!lastBackupAt) return true;
+  const ts = Date.parse(lastBackupAt);
+  if (Number.isNaN(ts)) return true;
+  return (now.getTime() - ts) > maxAgeDays * 86400000;
+}
+
 export function importBackupJson(jsonText) {
   let parsed;
   try {
@@ -262,6 +448,9 @@ export function getReferencedImageIds(current = getState()) {
   for (const preset of current.modPresets) {
     if (preset.beforeImageId) ids.add(preset.beforeImageId);
     if (preset.afterImageId) ids.add(preset.afterImageId);
+  }
+  for (const doc of current.documents || []) {
+    if (doc.imageId) ids.add(doc.imageId);
   }
   return ids;
 }
